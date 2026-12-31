@@ -1,0 +1,2065 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session Browser</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+:root{--bg:#f7f6f2;--fg:#1f1e1b;--mut:#6f6d66;--line:#e2e0d8;--card:#fff;--acc:#b4532a;--hl:#efece3;--ok:#2e7d4f;--warn:#a8650a;--sel:#f6e9df;--onacc:#fff;--sw:#2f6fd0;--sp:#24875a;--ss:#7b44b0;--bad:#b3261e}
+/* dark: by the system unless the theme button chose light (data-theme="light"), or always when it chose dark */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a1a18;--fg:#e9e7e0;--mut:#9b998f;--line:#34332f;--card:#222220;--acc:#e08a5b;--hl:#2a2926;--ok:#6cc08b;--warn:#e0a94f;--sel:#3a2d24;--onacc:#1a1a18;--sw:#7aaeff;--sp:#5cc08f;--ss:#bb8de8;--bad:#f2867c}}
+:root[data-theme="dark"]{--bg:#1a1a18;--fg:#e9e7e0;--mut:#9b998f;--line:#34332f;--card:#222220;--acc:#e08a5b;--hl:#2a2926;--ok:#6cc08b;--warn:#e0a94f;--sel:#3a2d24;--onacc:#1a1a18;--sw:#7aaeff;--sp:#5cc08f;--ss:#bb8de8;--bad:#f2867c}
+*{box-sizing:border-box}
+html,body{overflow-anchor:none}  /* render() rebuilds every row; browser anchoring would chase a removed row and shift the list */
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.4 "Segoe UI",system-ui,sans-serif}
+header{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+header h1{font-size:15px;margin:0 8px 0 0;font-weight:600}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+input[type=search]{width:260px}
+select{max-width:230px}
+button{cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.primary{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+label.chk{display:flex;gap:4px;align-items:center;color:var(--mut)}
+[data-c=red]{--rc:#e5484d}[data-c=orange]{--rc:#f08a24}[data-c=yellow]{--rc:#e5b800}[data-c=green]{--rc:#30a46c}[data-c=blue]{--rc:#3e8ef7}[data-c=purple]{--rc:#8e4ec6}
+.dot{width:16px;height:16px;padding:0;border-radius:50%;border:2px solid transparent;background:var(--rc);cursor:pointer;flex:none}
+.dot:hover{border-color:var(--fg)}
+.dot.on{border-color:var(--fg);box-shadow:0 0 0 2px var(--card) inset}
+.dot.none{background:none;border:1px dashed var(--mut);color:var(--mut);font-size:10px;line-height:12px}
+.cf{display:inline-flex;align-items:center;gap:4px;border:none;background:none;padding:2px 4px;border-radius:14px;cursor:pointer}
+.cf .dot{width:16px;height:16px;display:inline-block}
+.cf .cn{font-size:11px;color:var(--mut);min-width:1ch}
+.cf:hover{background:var(--hl)}
+.cf.on{background:var(--hl);box-shadow:0 0 0 1.5px var(--fg) inset}
+.cf.on .cn{color:var(--fg)}
+#colorF{gap:4px}
+.sw{display:inline-flex;gap:5px;align-items:center}
+tbody tr[data-c] td{background:color-mix(in srgb,var(--rc) 13%,transparent)}
+tbody tr[data-c] td:first-child{box-shadow:inset 4px 0 var(--rc)}
+tbody tr[data-c]:hover td{background:color-mix(in srgb,var(--rc) 22%,transparent)}
+tbody tr.sel[data-c] td{background:color-mix(in srgb,var(--rc) 28%,transparent)}
+/* one fixed-height slot: the "now" line, or the bulk bar while rows are checked, so a tick never changes the header height */
+#bar{width:100%;height:30px;display:flex;gap:12px;align-items:center}
+#bulk{display:inline-flex;gap:6px;align-items:center}
+#bulk.off,#bar:has(#bulk:not(.off)) #who{display:none}
+#reset{display:flex;align-items:center;justify-content:center;width:20px;height:20px;margin-top:2px;padding:0;border-radius:50%;background:var(--acc);border-color:var(--acc);color:var(--onacc);font-size:11px;line-height:1}
+#reset[hidden]{display:none}
+#reset:hover{filter:brightness(1.15)}
+#count{color:var(--mut);margin-left:auto}
+#who{color:var(--mut);flex:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table{border-collapse:collapse;width:100%;table-layout:fixed}
+#cols th{position:sticky;overflow:hidden;text-overflow:ellipsis}
+.rz{position:absolute;top:0;right:0;width:7px;height:100%;cursor:col-resize}
+.rz:hover,.rz.drag{background:var(--acc);opacity:.5}
+body.resizing{cursor:col-resize;user-select:none}
+td{overflow:hidden;text-overflow:ellipsis}
+.path,.title,.snip{max-width:100%}
+.md table{table-layout:auto}
+th,td{padding:6px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{position:sticky;top:var(--head,84px);background:var(--bg);font-weight:600;cursor:pointer;white-space:nowrap;user-select:none;z-index:2}
+th.f{top:var(--head2,120px);cursor:default;font-weight:400;padding:4px 8px 6px;z-index:2;box-shadow:0 1px 0 var(--line)}
+th.f select{width:0;min-width:100%;max-width:none;padding:3px 4px;font-size:12px;color:var(--mut);border-radius:14px;background:var(--card)}
+.fw{position:relative;display:block}
+.mfb{width:0;min-width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 24px 3px 8px;font-size:12px;color:var(--mut);border-radius:14px;background:var(--card)}
+.mfb.on{color:var(--onacc);background:var(--acc);border-color:var(--acc);font-weight:600;padding-right:40px}
+#dirBox::after{content:"▾";position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:11px;pointer-events:none;color:var(--mut)}
+#dirBox:has(.mfb.on)::after{color:var(--onacc)}
+#dirMenu{position:absolute;left:0;top:calc(100% + 4px);z-index:20;width:max(100%,340px);background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;font-weight:400;color:var(--fg)}
+#dirMenu input[type=search]{width:100%}
+#dirAct{display:flex;gap:6px;margin:6px 0}
+#dirAct button{font-size:12px;padding:2px 8px}
+#dirList{max-height:min(50vh,360px);overflow:auto}
+.di{display:flex;gap:6px;align-items:center;padding:3px 4px;border-radius:4px;white-space:nowrap}
+.di:hover{background:var(--hl)}
+.di label{flex:1;min-width:0;display:flex;gap:6px;align-items:center;cursor:pointer}
+.di .dl{flex:1;overflow:hidden;text-overflow:ellipsis}
+.di .dcb{width:13px;flex:none}
+.dt{flex:none;font-size:11px;padding:0 7px;border-radius:10px;color:var(--mut);background:var(--card)}
+.dt.on{color:var(--onacc);background:var(--acc);border-color:var(--acc)}
+.dt:disabled{opacity:.6;cursor:default}
+th.f select.on{padding-right:40px}
+.fx{position:absolute;right:20px;top:50%;transform:translateY(-50%);border:none;background:none;color:var(--onacc);padding:0 3px;font-size:11px;line-height:1;cursor:pointer}
+.fx[hidden]{display:none}
+th.f select.on{color:var(--onacc);background:var(--acc);border-color:var(--acc);font-weight:600}
+th.f select.on option{color:var(--fg);background:var(--card);font-weight:400}
+th.sorted::after{content:" ▾"}th.sorted.asc::after{content:" ▴"}
+tbody tr{cursor:pointer}
+/* archived in Claude Desktop: shown only with «+ archived»; faded, grey, italic title and a framed badge */
+tbody tr.arch td{opacity:.5;filter:grayscale(1)}
+tbody tr.arch .title{font-style:italic}
+.tag.abadge{border:1px solid var(--mut);background:none;font-style:normal;font-size:11px;padding:0 6px;margin-right:4px}
+tbody tr:hover{background:var(--hl)}
+tbody tr.sel{background:var(--sel)}
+td[data-k="title"]{position:relative}
+.rx{position:absolute;top:4px;right:4px;opacity:0;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:5px;padding:1px 6px;font-size:12px;line-height:1.4;cursor:pointer}
+.rx:hover{color:var(--fg);border-color:var(--mut)}
+tbody tr:hover .rx,tbody tr:focus-visible .rx{opacity:1}
+tbody tr:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+tbody tr{scroll-margin-top:calc(var(--head2,120px) + 40px)}
+@media (hover:none){.rx{opacity:1}}  /* touch: there is no hover to reveal the hide cross */
+td[data-k="title"] .title{padding-right:30px}  /* room for the hide cross so it never covers the text */
+td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.nw{white-space:nowrap}
+.sub{color:var(--mut);font-size:12px}
+.title{max-width:520px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.path{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.snip{max-width:520px;margin-top:2px}
+mark{background:#f6d77a;color:#1f1e1b;border-radius:2px;padding:0 1px}
+.tag{display:inline-block;padding:1px 7px;border-radius:10px;background:var(--hl);white-space:nowrap}
+.tag.ok{color:var(--ok)}.tag.warn{color:var(--warn)}.tag.mut{color:var(--mut)}
+code{font:12px Consolas,monospace}
+.id{font:12px Consolas,monospace;color:var(--mut)}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(760px,62vw);background:var(--card);border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(0,0,0,.12);z-index:5;display:none;flex-direction:column}
+#drawer.open{display:flex}
+#drawer.full{width:100vw;border-left:none}
+html:has(#drawer.open.full){overflow:hidden}  /* the list under a fullscreen panel neither shows its scrollbar nor scrolls; .full stays on a closed panel, hence .open */
+#drawer.full #dbody{padding-left:max(16px,calc(50vw - 520px));padding-right:max(16px,calc(50vw - 520px))}
+#dhead{padding:12px 16px;border-bottom:1px solid var(--line)}
+#dhead h2{margin:0 28px 8px 0;font-size:15px}
+#close,#fullbtn{position:absolute;top:10px;height:28px;display:flex;align-items:center;justify-content:center;border:none;background:none;padding:0;cursor:pointer;color:inherit}
+#close{right:12px;width:28px;font-size:18px}
+#fullbtn{right:44px;width:28px}
+#actions{display:flex;gap:6px;flex-wrap:wrap}
+#dtabs{display:flex;gap:2px;padding:0 16px;border-bottom:1px solid var(--line)}
+#dtabs button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--mut);padding:7px 14px;margin-bottom:-1px}
+#dtabs button:hover{color:var(--fg)}
+#dtabs button.on{color:var(--fg);border-bottom-color:var(--acc);font-weight:600}
+.menu{position:relative;display:inline-block}
+.menu .pop{display:none;position:absolute;top:100%;left:0;margin-top:4px;z-index:6;min-width:240px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.16);padding:4px}
+.menu.open .pop{display:block}
+.menu .pop button{display:block;width:100%;text-align:left;border:none;background:none;padding:6px 10px}
+.menu .pop button:hover{background:var(--hl)}
+.menu .pop small{display:block;color:var(--mut);font-size:11px}
+#dwrap{position:relative;flex:1;min-height:0;display:flex}
+#dbody{overflow:auto;padding:12px 16px;flex:1}
+#toc{position:absolute;left:0;top:0;bottom:0;width:22px;z-index:2;display:flex;background:var(--card);border-right:1px solid var(--line);overflow:hidden;transition:width .15s}
+#toc[hidden]{display:none}
+#toc:hover,#toc.pin{width:300px;box-shadow:6px 0 16px rgba(0,0,0,.12)}
+#tocgrip{flex:0 0 22px;text-align:center;padding-top:8px;color:var(--mut);cursor:pointer;user-select:none}
+#toclist{flex:1;min-width:0;overflow:auto;padding:6px 6px 6px 0}
+#toc:not(:hover):not(.pin) #toclist{visibility:hidden}
+.tocit{display:block;width:100%;text-align:left;border:none;background:none;color:inherit;font:inherit;font-size:12px;padding:4px 6px;border-radius:5px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tocit:hover{background:var(--hl)}
+.tocit.cur{background:var(--hl);border-left:3px solid var(--acc);padding-left:3px}
+.tocit .t{color:var(--mut);margin-right:6px}
+#dbody{scroll-behavior:auto}
+#dwrap:has(#toc:not([hidden])) #dbody{padding-left:34px}
+#drawer.full #dwrap:has(#toc:not([hidden])) #dbody{padding-left:max(34px,calc(50vw - 520px))}
+dl{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;margin:0}
+dt{color:var(--mut)}dd{margin:0;word-break:break-word}
+.msg{margin:10px 0;padding:8px 10px;border-radius:8px;background:var(--hl);white-space:pre-wrap;word-break:break-word}
+.msg.user{border-left:3px solid var(--acc)}
+.msg.assistant{background:none;border:1px solid var(--line)}
+.msg.tool{background:none;color:var(--mut);font:12px Consolas,monospace;padding:2px 10px;margin:4px 0}
+.msg.summary{border-left:3px solid var(--warn)}
+.msg.tool summary{cursor:pointer;white-space:normal;font-family:"Segoe UI",system-ui,sans-serif}
+.msg.tool summary:hover{color:var(--fg)}
+.msg.tool .calls{margin:4px 0 4px 14px;white-space:pre-wrap}
+.msg .who{font-size:11px;color:var(--mut);margin-bottom:3px;white-space:normal}
+.md{white-space:normal}
+.md p{margin:6px 0}
+.md ul,.md ol{margin:6px 0;padding-left:22px}
+.md li{margin:3px 0}
+.md .h{font-weight:600;margin:10px 0 4px}.md .h1{font-size:17px}.md .h2{font-size:15px}.md .h3{font-size:14px}
+.md code{background:var(--hl);border-radius:3px;padding:0 3px}
+.md.user code{background:var(--card)}
+.md pre{background:var(--hl);border-radius:6px;padding:8px 10px;overflow:auto;margin:6px 0}
+.md.user pre{background:var(--card)}
+.md pre code{background:none;padding:0;white-space:pre}
+.md pre{border:1px solid var(--line)}
+.md .code{position:relative}
+.md .code pre{padding-top:26px}
+.md .code .cp{position:absolute;top:4px;right:4px;z-index:1;font-size:11px;padding:2px 7px;opacity:.75}
+.md .code .cp:hover{opacity:1}
+.md table{width:auto;margin:6px 0;display:block;overflow:auto}
+.md th,.md td{position:static;border:1px solid var(--line);padding:3px 8px;background:none;cursor:auto;white-space:normal}
+.md blockquote{margin:6px 0;padding-left:10px;border-left:3px solid var(--line);color:var(--mut)}
+.md hr{border:none;border-top:1px solid var(--line);margin:10px 0}
+.md a{color:var(--acc)}
+.md .ref{border-bottom:1px dotted var(--mut)}
+.md>:last-child{margin-bottom:0}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;z-index:9;display:none;max-width:70vw;white-space:pre-wrap}
+#toast.err{background:#a3271c;color:#fff}
+#toast button{margin-left:12px;background:none;border:1px solid currentColor;color:inherit;border-radius:5px;padding:1px 8px;font:inherit;cursor:pointer}
+#empty{padding:40px;text-align:center;color:var(--mut)}
+th.ins-l{box-shadow:inset 3px 0 var(--acc)}th.ins-r{box-shadow:inset -3px 0 var(--acc)}
+#cols th[draggable=true]{cursor:grab}
+@media (max-width:1100px){.path{max-width:150px}#drawer{width:92vw}}
+/* wide enough windows: the table shrinks beside the open panel instead of sitting under it */
+/* with the panel open the list is its own scroll area (body), so its scrollbar sits next to the panel, not behind it */
+@media (min-width:1101px){html.dr{overflow:hidden}body.dr{height:100vh;overflow:auto;width:calc(100vw - min(760px,62vw))}}
+#colhide{display:none}
+dd{position:relative}
+.cpv{margin-left:6px;padding:1px 4px;border:0;background:none;color:var(--mut);cursor:pointer;opacity:0;vertical-align:middle;border-radius:4px}
+dd:hover .cpv,.cpv:focus-visible{opacity:1}
+.cpv:hover{background:#8883;color:inherit}
+.cpv.ok{opacity:1;color:#2a9d57}
+table.tok{border-collapse:collapse;font-size:12px;width:max-content;margin-bottom:4px}
+table.tok th,table.tok td{padding:2px 12px 2px 0;text-align:left;font-weight:normal}
+table.tok th{opacity:.7}
+table.tok .r{text-align:right;font-variant-numeric:tabular-nums}
+.ctxbar{height:6px;width:240px;background:#8883;border-radius:3px;margin:4px 0 6px;overflow:hidden}
+.ctxbar i{display:block;height:100%;background:#4a8bf5}
+table.tok .tt td{border-top:1px solid #8884;font-weight:600}
+/* ---- tabs “Sessions / Goals”: body.g shows the goals view; .sx is the session list only, .gx the goals only */
+#tabs{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;flex:none}
+#tabs button{border:none;border-radius:0;background:var(--card);padding:5px 12px;display:inline-flex;gap:5px;align-items:center}
+#tabs button.on{background:var(--acc);color:var(--onacc)}
+#tabs b{font-size:11px;font-weight:600;padding:0 6px;border-radius:9px;background:var(--warn);color:var(--onacc)}
+#tabs b:empty{display:none}
+body:not(.g) .gx{display:none!important}
+body.g .sx,body.g>table,body.g #empty{display:none!important}
+#gctl{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+#goals{padding:12px 14px 48px;max-width:1180px}
+#goals h3,#gpbody h3{font-size:12px;margin:16px 0 6px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.gn{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;padding:5px 8px 5px 6px;margin:1px 0 1px calc(var(--d,0) * 22px);border-radius:6px;cursor:pointer;border:1px solid transparent}
+.gn:hover{background:var(--hl)}
+.gn.on{background:var(--sel)}
+.gn:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.gn.st-proposed{border:1px dashed var(--warn);background:color-mix(in srgb,var(--warn) 7%,transparent)}
+.gn.st-proposed .gtl{font-style:italic}
+.gn.st-rejected{opacity:.55}.gn.st-rejected .gtl{text-decoration:line-through}
+.gn.st-done .gtl{color:var(--ok)}
+.gn.seen{color:var(--mut)}.gn.seen .gtl{font-weight:400}
+.gt{width:18px;height:18px;padding:0;border:none;background:none;color:var(--mut);flex:none;font-size:11px;display:inline-flex;align-items:center;justify-content:center}
+.gtl{font-weight:600;min-width:0;max-width:calc(100% - 30px)}  /* a long title wraps in place instead of leaving the fold arrow alone on a line */
+.gms{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pb{display:inline-block;width:90px;height:7px;border-radius:4px;background:var(--line);overflow:hidden}
+.pb i{display:block;height:100%;background:var(--ok)}
+.pb.est i{background:repeating-linear-gradient(45deg,var(--ok) 0 4px,color-mix(in srgb,var(--ok) 45%,transparent) 4px 8px)}
+.gpct{font-variant-numeric:tabular-nums}
+.gm{font-size:11px;color:var(--warn)}
+.gc{font-size:12px;color:var(--mut)}
+.tag.gs-work{color:var(--sw)}.tag.gs-personal{color:var(--sp)}.tag.gs-shared{color:var(--ss)}
+.tag.st-proposed{color:var(--warn)}.tag.st-done{color:var(--ok)}.tag.st-rejected{color:var(--bad)}.tag.st-paused{color:var(--mut)}
+a.go,a.gs{color:var(--acc);cursor:pointer;text-decoration:none}a.go:hover,a.gs:hover{text-decoration:underline}
+#gpanel{position:fixed;top:0;right:0;bottom:0;width:min(760px,62vw);background:var(--card);border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(0,0,0,.12);z-index:4;display:none;flex-direction:column}
+#gpanel.open{display:flex}
+#gphead{position:relative;padding:12px 16px;border-bottom:1px solid var(--line)}
+#gphead h2{margin:0 36px 6px 0;font-size:15px}
+#gpclose{position:absolute;top:10px;right:12px;width:28px;height:28px;border:none;background:none;padding:0;font-size:18px}
+#gpmeta{display:flex;gap:6px 8px;flex-wrap:wrap;align-items:center}
+#gpbody{overflow:auto;padding:4px 16px 32px;flex:1}
+.gdesc{white-space:pre-wrap;word-break:break-word}
+.gcr{display:flex;gap:6px;align-items:flex-start;padding:2px 0;cursor:pointer}
+.gcr input{margin-top:3px}
+.ge{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap;padding:3px 0}
+.ge select{max-width:min(320px,100%)}
+input.gw{width:78px}
+.gl{border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin:6px 0;background:var(--bg)}
+.gl.ls-rejected{opacity:.6}
+.gl .gsum{margin:4px 0;white-space:pre-wrap;word-break:break-word}
+.gl ul{margin:4px 0;padding-left:20px}
+.gacts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.gacts select{max-width:min(260px,100%)}
+.gform{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 10px;align-items:center}
+.gform textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-height:56px;width:100%;resize:vertical}
+.gform input[type=text]{width:100%}
+button.danger{color:var(--bad)}
+.gempty{padding:40px;text-align:center;color:var(--mut)}
+#gview{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;margin-bottom:10px}
+#gview button{border:none;border-radius:0;background:var(--card);padding:4px 12px}
+#gview button.on{background:var(--hl);box-shadow:inset 0 -2px var(--acc);font-weight:600}
+#gViewN:empty{display:none}
+#goals[data-v=tree] #inbox,#goals[data-v=inbox] #gtree,#goals[data-v=graph] #gtree,#goals[data-v=graph] #inbox,#goals:not([data-v=graph]) #ggraph{display:none}
+/* ---- “Graph”: the SVG scrolls inside its own box, the page never scrolls sideways */
+.ggwrap{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.ggwrap svg{display:block;margin:0 auto;font-size:12px}
+.gge{fill:none;stroke:var(--mut);stroke-width:1.3;opacity:.55}
+.gge.on{stroke:var(--acc);opacity:1;stroke-width:2}
+.ggw{fill:var(--mut);font-size:11px;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.ggn{cursor:pointer;outline:none}
+.ggn .ggb{fill:var(--card);stroke:var(--line);stroke-width:1.2}
+.ggn:hover .ggb{fill:var(--hl)}
+.ggn.on .ggb{fill:var(--sel);stroke:var(--acc);stroke-width:2.5}
+.ggf{fill:none;stroke:none}
+.ggn:focus-visible .ggf{stroke:var(--fg);stroke-width:2;stroke-dasharray:4 3}  /* its own ring: the selected box is accent-framed already */
+.ggn .ggs{fill:var(--mut)}.ggn.gs-work .ggs{fill:var(--sw)}.ggn.gs-personal .ggs{fill:var(--sp)}.ggn.gs-shared .ggs{fill:var(--ss)}
+.ggn .ggt{fill:var(--fg);font-weight:600}
+.ggn .ggm{fill:var(--mut);font-size:11px}
+.ggn .ggp{fill:var(--line)}.ggn .ggpf{fill:var(--ok)}.ggn .ggpf.est{opacity:.55}
+.ggn.st-proposed .ggb{stroke:var(--warn);stroke-dasharray:5 3}.ggn.st-proposed .ggt{font-style:italic}
+.ggn.st-done :is(.ggb,.ggs,text,.ggp,.ggpf){opacity:.6}.ggn.st-done .ggt{fill:var(--ok)}
+.ggn.st-rejected :is(.ggb,.ggs,text,.ggp,.ggpf){opacity:.45}.ggn.st-rejected .ggb{stroke:var(--bad);stroke-dasharray:2 3}.ggn.st-rejected .ggt{text-decoration:line-through}
+.ggn.st-paused .ggt{fill:var(--mut)}
+.gf{border-left:3px solid var(--line);padding:3px 0 3px 9px;margin:6px 0}
+.gf .gsum{margin:2px 0;white-space:pre-wrap;word-break:break-word}
+.ibs{border-top:1px solid var(--line);padding:8px 0}
+.ibs:first-child{border-top:none}
+.ibh{display:flex;gap:4px 10px;flex-wrap:wrap;align-items:baseline}
+.ibh .path{max-width:340px}
+@media (max-width:1100px){#gpanel{width:92vw}}
+@media (max-width:640px){.gform{grid-template-columns:minmax(0,1fr)}.pb{width:56px}#goals{padding:8px 8px 40px}.gn{margin-left:calc(var(--d,0) * 12px)}}
+</style>
+<script>try { const t = localStorage.getItem("sbTheme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}  // before the first paint: no flash</script>
+</head>
+<body>
+<header id="head">
+  <select id="lang" title="Language" aria-label="Language"></select>
+  <button id="theme" title="Theme: light / dark" aria-label="Theme: light / dark"></button>
+  <h1>Session Browser</h1>
+  <span id="tabs" role="tablist"><button data-tab="s" role="tab">Sessions</button><button data-tab="g" role="tab">Goals<b id="gInboxN" title="Inbox: the classifier's proposals"></b></button></span>
+  <input id="q" class="sx" type="search" placeholder="Search: title, messages, ID, folder…" autofocus>
+  <label class="chk sx" title="Search the full text of your messages and assistant replies in all files (about a second per query)"><input id="fFull" type="checkbox"> in all messages</label>
+  <label class="chk sx"><input id="fEmpty" type="checkbox"> + empty</label>
+  <label class="chk sx" title="Sessions archived in Claude Desktop are hidden by default"><input id="fArch" type="checkbox"> + archived</label>
+  <span class="sw sx" id="colorF" title="Show only sessions of this color"></span>
+  <span id="gctl" class="gx">
+    <select id="gSide" title="Side: work or personal goals (shared ones are always shown)"><option value="">all sides</option><option value="work">work</option><option value="personal">personal</option></select>
+    <label class="chk"><input id="gRej" type="checkbox"> + rejected</label>
+    <button id="gNew">+ Node</button>
+  </span>
+  <button id="refresh" title="Refresh: re-read changed files" aria-label="Refresh" style="display:inline-flex;align-items:center"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg></button>
+  <span id="count" class="sx"></span>
+  <div id="bar" class="sx">
+    <div id="who"></div>
+    <span id="bulk" class="off">
+      <b id="nsel"></b>
+      <button id="bHide" class="primary">Hide</button><button id="bShow">Restore</button>
+      <label class="chk" title="Also archive or restore in Claude Desktop those that exist there, in every account"><input id="bDesk" type="checkbox" checked> and in Desktop</label>
+      <select id="bAcc" title="Which Desktop account to list the selected sessions in"></select><button id="bAdopt" title="List the selected sessions in Claude Desktop under this account">Show in Desktop</button>
+      <span class="sw" id="bColors" title="Set a color for the selected"></span>
+      <button id="bClear">Clear selection</button>
+    </span>
+  </div>
+</header>
+<table>
+  <colgroup id="cg"></colgroup>
+  <thead><tr id="cols"></tr>
+  <tr id="filters">
+    <th class="f" data-k="sel"><button id="reset" hidden title="Reset all filters" aria-label="Reset all filters"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 2.5h13L9.5 8.5v4.5l-3 1.5V8.5z"/><path d="M2 14L14 2"/></svg></button></th>
+    <th class="f" data-k="last_ms">
+      <select id="fPeriod">
+        <option value="0">all time</option><option value="1">today</option><option value="2">2 days (since yesterday)</option><option value="3">3 days</option>
+        <option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="90">90 days</option>
+      </select>
+    </th>
+    <th class="f" data-k="app"><select id="fApp"></select></th>
+    <th class="f" data-k="account_label"><select id="fAccount"></select></th>
+    <th class="f" data-k="dir"><div class="fw" id="dirBox"><button id="dirBtn" class="mfb">all folders</button><button class="fx" id="dirX" hidden title="Reset this filter">✕</button>
+      <div id="dirMenu" hidden><input id="dirQ" type="search" placeholder="Find a folder…"><div id="dirAct"><button id="dirAll">All shown</button><button id="dirNone">Clear all</button></div><div id="dirList"></div></div></div></th>
+    <th class="f" data-k="title">
+      <select id="fHidden"><option value="">regular shown</option><option value="hidden">hidden only</option><option value="all">all, including hidden</option></select>
+    </th>
+    <th class="f" data-k="model"></th><th class="f" data-k="n_user"></th><th class="f" data-k="ctx_tokens"></th><th class="f" data-k="id"></th>
+    <th class="f" data-k="desktop_state">
+      <select id="fDesktop">
+        <option value="">all</option><option value="here">visible in Desktop</option><option value="missing">not visible</option>
+      </select>
+    </th>
+    <th class="f" data-k="status">
+      <select id="fStatus" title="Session status: live now (the session file was written less than 2 minutes ago), otherwise from the apps that keep one (T3 Code, Claude Desktop archive)">
+        <option value="">all</option><option value="live">live now</option><option value="active" data-i18n="not settled|plural">not settled</option><option value="settled" data-i18n="settled|plural">settled</option><option value="snoozed" data-i18n="snoozed|plural">snoozed</option><option value="none">no status</option>
+      </select>
+    </th>
+  </tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<div id="empty" hidden>Nothing found<div><button id="emptyReset">Reset all filters</button></div></div>
+<main id="goals" class="gx"><div id="gview" role="tablist"><button data-v="tree" role="tab">Tree</button><button data-v="graph" role="tab">Graph</button><button data-v="inbox" role="tab">Inbox <span id="gViewN" class="tag warn"></span></button></div><section id="inbox"></section><div id="gtree" role="tree"></div><div id="ggraph"></div></main>
+<aside id="gpanel" class="gx" aria-label="Node"><div id="gphead"><button id="gpclose" title="Close (Esc)">✕</button><h2 id="gptitle" class="gu"></h2><div id="gpmeta"></div></div><div id="gpbody"></div></aside>
+<aside id="drawer">
+  <div id="dhead"><button id="fullbtn" title="Fullscreen (F)"></button><button id="close" title="Close (Esc)">✕</button><h2 id="dtitle"></h2><div id="actions"></div></div>
+  <div id="dtabs" role="tablist"><button role="tab" data-act="chat">Conversation</button><button role="tab" data-act="info">Details</button></div>
+  <div id="dwrap"><div id="dbody"></div><nav id="toc" hidden><div id="tocgrip" title="Table of contents: your messages">☰</div><div id="toclist"></div></nav></div>
+</aside>
+<div id="toast"></div>
+<script>
+const TOKEN = "__TOKEN__";
+const $ = id => document.getElementById(id);
+const LANGS = __LANGS__;  // [[code, own name], ...]: the server fills it in from sessionbrowser/i18n.py
+const RTL = ["ar", "fa"];  // right-to-left languages
+let LANG = "en";  // English unless another language was chosen: the page is never picked by the browser's language
+try { const v = localStorage.getItem("sbLang"); if (LANGS.some(l => l[0] === v)) LANG = v; } catch (e) {}
+document.documentElement.lang = LANG;
+document.documentElement.dir = RTL.includes(LANG) ? "rtl" : "ltr";
+
+// <i18n>
+// The page's text is English in the code and in the markup, and the English text is the key of its translations. A catalog
+// (sessionbrowser/locales/<code>.json) maps it to another language: "text" -> "translation", "text with {0} and {1}" ->
+// "translation with {1} and {0}", and a count as {0} may be translated by plural form: {"one": ..., "few": ..., "other": ...}.
+// "|" and a word after a text name one of its meanings where a language needs two translations ("settled|plural"); English
+// and a catalog without that key use the part before it. The user's own text is never a key: at most it is an argument,
+// which the caller escapes where the result goes into HTML. No DOM here: the tests run this block under node.
+let CAT = null, RULES = null;  // the chosen language's catalog and plural rules; both null for English
+function i18nText(cat, rules, key, args) {
+  const base = key.split("|")[0];
+  let v = cat && Object.hasOwn(cat, key) ? cat[key] : cat && Object.hasOwn(cat, base) ? cat[base] : base;
+  if (typeof v !== "string") v = v[rules.select(args[0])] ?? v.other;
+  // one pass: a "{1}" or "$&" inside an argument stays as it is
+  return args.length ? v.replace(/\{(\d+)\}/g, (hole, i) => i < args.length ? String(args[i]) : hole) : v;
+}
+const L = (key, ...args) => i18nText(CAT, RULES, key, args);
+const N = key => key;  // marks a text kept in a constant before the catalog is here; L() translates it where it is drawn
+// The labels the server makes up, in English: a program or account it has no better name for. Any other label is a name.
+function appLabel(label) {
+  const s = String(label);
+  if (s === "Console") return L("Console");
+  if (s === "unknown") return L("unknown");
+  if (s.endsWith(" (console)")) return s.slice(0, -10) + " " + L("(console)");
+  if (s.endsWith(" (token)")) return s.slice(0, -8) + " " + L("(token)");
+  return s;
+}
+// </i18n>
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const S = {dirs: new Set(), dirTrees: new Set(), dirList: [], colorF: null, checked: new Set(), vis: [], last: null, rows: [],meta: {}, sort: {key: "last_ms", dir: -1}, found: null, snip: {}, words: [], sel: null, searchSeq: 0, picked: {}, drawn: null};
+
+async function api(path, body) {
+  const opt = {headers: {"X-Token": TOKEN, "X-Lang": LANG}};
+  if (body) { opt.method = "POST"; opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
+  const r = await fetch(path, opt).catch(() => { throw new Error(L("Cannot reach the session-browser server: is it running?")); });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 403) throw new Error(L("The page is stale (server restarted): reload it, F5"));
+  if (!r.ok && r.status !== 409) throw new Error(j.error || r.statusText);
+  j.status = r.status;
+  return j;
+}
+
+// `action`: optional [label, fn] shown as a button in the toast (e.g. undo)
+function toast(text, isError, action) {
+  const t = $("toast");
+  t.textContent = text; t.className = isError ? "err" : ""; t.style.display = "block";
+  if (action) {
+    const b = document.createElement("button");
+    b.textContent = action[0];
+    b.onclick = () => { t.style.display = "none"; action[1](); };
+    t.append(b);
+  }
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = "none", isError ? 9000 : 6000);
+}
+
+const pad = n => String(n).padStart(2, "0");
+const MONTHS = N("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec");
+// "17 Nov" / "17 Nov 2026"
+function day(ms, withYear) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  // English, and a catalog that names the months, write them this way; for the others the browser knows names and word order
+  if (LANG !== "en" && !(CAT && Object.hasOwn(CAT, MONTHS)))
+    return new Intl.DateTimeFormat(LANG, withYear ? {day: "numeric", month: "short", year: "numeric"} : {day: "numeric", month: "short"}).format(d);
+  return d.getDate() + " " + L(MONTHS).split(" ")[d.getMonth()] + (withYear ? " " + d.getFullYear() : "");
+}
+const hm = d => pad(d.getHours()) + ":" + pad(d.getMinutes());
+function when(ms, withYear) { return ms ? day(ms, withYear) + " " + hm(new Date(ms)) : ""; }
+// "17 Nov Mon 14:32": the weekday is added while the time is less than 10 days ago
+function whenWd(ms) {
+  if (!ms || Date.now() - ms >= 10 * 864e5) return when(ms);
+  const wd = new Date(ms).toLocaleDateString(LANG === "en" ? "en-US" : LANG, {weekday: "short"});
+  return day(ms) + " " + wd + " " + hm(new Date(ms));
+}
+function tokens(n) {
+  if (!n) return "";
+  return n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
+}
+const dirKey = s => (s.last_cwd || s.cwd || "").replace(/\\/g, "/").replace(/\/$/, "").toLowerCase();
+// <dir-tree> folder filter tree: no DOM, no S; test_page_dirtree.py runs this block under node.
+// A key is a dirKey: forward slashes, lower case, no trailing slash ("d:/personal/x", "/home/u", "d:" for a drive).
+const underDir = (k, root) => k === root || (root !== "" && k.startsWith(root + "/"));
+// exact folders, or roots that take in their subfolders too
+function dirMatch(k, dirs, trees) {
+  if (dirs.has(k)) return true;
+  for (const t of trees) if (underDir(k, t)) return true;
+  return false;
+}
+// [[key, label, n]] of the folders that have sessions -> the menu rows in tree order: those folders plus each common
+// parent where two or more branches meet (D:\, D:\personal), which a user would pick as a root although nobody worked in it.
+// Row: {k, label, rel (label relative to the shown parent), n (own sessions), total (whole subtree), depth, kids}.
+function dirTree(entries) {
+  const nodes = new Map(entries.map(([k, label, n]) => [k, {k, label, n}]));
+  const branches = new Map(), spelled = new Map();  // parent key -> next segments below it; parent key -> its label
+  for (const [k, label] of entries) {
+    for (let i = k.indexOf("/", 1); i > 0; i = k.indexOf("/", i + 1)) {
+      const p = k.slice(0, i);
+      if (!branches.has(p)) branches.set(p, new Set());
+      branches.get(p).add(k.slice(i + 1).split("/")[0]);
+      if (!spelled.has(p)) { const l = label.slice(0, i); spelled.set(p, l.replace(/\\/g, "/").toLowerCase() === p ? l : p); }
+    }
+  }
+  for (const [p, next] of branches) if (next.size > 1 && !nodes.has(p)) nodes.set(p, {k: p, label: spelled.get(p).replace(/^([a-z]:)$/i, "$1\\"), n: 0});
+  const order = k => k.replace(/\//g, "\x01");  // "/" before every other character keeps a subtree together ("d:/personal/a" < "d:/personal-x")
+  const rows = [...nodes.values()].sort((a, b) => (order(a.k) < order(b.k) ? -1 : order(a.k) > order(b.k) ? 1 : 0));
+  const stack = [];
+  for (const r of rows) {
+    while (stack.length && !underDir(r.k, stack[stack.length - 1].k)) stack.pop();
+    const parent = stack[stack.length - 1];
+    r.depth = stack.length; r.kids = false; r.total = r.n;
+    r.rel = parent ? r.label.slice(parent.k.length).replace(/^[\\/]+/, "") || r.label : r.label;
+    for (const a of stack) { a.total += r.n; a.kids = true; }
+    stack.push(r);
+  }
+  return rows;
+}
+// </dir-tree>
+// <dag-layout> layered drawing of the goal DAG for the “Graph” view: no DOM, no G; test_goals_graph.py runs this block
+// under node. Edges are {child, parent}; the parent is the wider goal and is drawn above. Only edges with both ends
+// among the shown ids count, so a hidden node takes its edges with it and its only child becomes a root.
+function dagLinks(ids, edges) {
+  const has = new Set(ids);
+  return edges.filter(e => has.has(e.child) && has.has(e.parent) && e.child !== e.parent);
+}
+function dagLayers(ids, edges) {  // [[id, ...], ...]: layer = the longest path from a root
+  const ups = {};
+  for (const id of ids) ups[id] = [];
+  for (const e of dagLinks(ids, edges)) ups[e.child].push(e.parent);
+  const layer = {}, busy = new Set();
+  const at = id => {
+    if (Object.hasOwn(layer, id)) return layer[id];  // not `in`: a node may be called `constructor`
+    if (busy.has(id)) return -1;  // a cycle (the store refuses them): the edge that closes it is ignored
+    busy.add(id);
+    let k = 0;
+    for (const p of ups[id]) k = Math.max(k, at(p) + 1);
+    busy.delete(id);
+    return layer[id] = k;
+  };
+  const out = [];
+  for (const id of [...ids].sort()) { const k = at(id); (out[k] = out[k] || []).push(id); }
+  return out;
+}
+const dagPos = order => {  // id -> {pos, layer}; positions are centred, so rows of different width line up
+  const p = {};
+  order.forEach((row, k) => row.forEach((id, i) => { p[id] = {pos: i - (row.length - 1) / 2, layer: k}; }));
+  return p;
+};
+function dagCrossings(order, edges) {  // edges as straight lines between (position, layer) points
+  const p = dagPos(order);
+  const segs = dagLinks(Object.keys(p), edges).map(e => [p[e.parent], p[e.child], e]);
+  const xAt = (s, y) => s[0].pos + (s[1].pos - s[0].pos) * (y - s[0].layer) / (s[1].layer - s[0].layer);
+  let n = 0;
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    const a = segs[i], b = segs[j];
+    if (a[2].child === b[2].child || a[2].parent === b[2].parent || a[2].child === b[2].parent || a[2].parent === b[2].child) continue;
+    const top = Math.max(a[0].layer, b[0].layer), bot = Math.min(a[1].layer, b[1].layer);
+    if (top >= bot) continue;
+    if ((xAt(a, top) - xAt(b, top)) * (xAt(a, bot) - xAt(b, bot)) < 0) n++;
+  }
+  return n;
+}
+function dagOrder(layers, edges, names) {  // order inside each layer by barycentre, starting from the titles
+  const name = id => names && names[id] != null ? String(names[id]) : id;
+  const byName = (a, b) => name(a).localeCompare(name(b)) || (a < b ? -1 : a > b ? 1 : 0);
+  const order = layers.map(row => [...row].sort(byName));
+  const links = dagLinks(order.flat(), edges), ups = {}, downs = {};
+  for (const id of order.flat()) { ups[id] = []; downs[id] = []; }
+  for (const e of links) { ups[e.child].push(e.parent); downs[e.parent].push(e.child); }
+  const sweep = (k, nb) => {  // a node with no neighbour on that side keeps its place; ties keep the current order
+    const p = dagPos(order), b = {};
+    for (const id of order[k]) b[id] = nb[id].length ? nb[id].reduce((s, x) => s + p[x].pos, 0) / nb[id].length : p[id].pos;
+    order[k] = [...order[k]].sort((x, y) => b[x] - b[y]);
+  };
+  let best = order.map(row => [...row]), bestN = dagCrossings(best, links);
+  const keep = () => { const n = dagCrossings(order, links); if (n < bestN) { best = order.map(row => [...row]); bestN = n; } };
+  for (let it = 0; it < 6 && bestN > 0; it++) {
+    for (let k = 1; k < order.length; k++) sweep(k, ups);
+    keep();
+    for (let k = order.length - 2; k >= 0; k--) sweep(k, downs);
+    keep();
+  }
+  return best;
+}
+function dagLayout(ids, edges, opt) {
+  // -> {nodes: {id: {x, y, layer}}, edges: [{child, parent, ..., d, lx, ly}], order, width, height}
+  const o = Object.assign({w: 180, h: 60, gx: 24, gy: 40, pad: 10}, opt);
+  const links = dagLinks(ids, edges), layers = dagLayers(ids, links), lay = {};
+  layers.forEach((row, k) => row.forEach(id => { lay[id] = k; }));
+  // a long edge gets a point of no width on every layer it crosses, ordered and placed like a node: it bends around
+  // the boxes on its way instead of running under one of them
+  const unit = [], via = new Map(), names = Object.assign({}, o.names), point = new Set();
+  for (const e of links) {
+    let up = e.parent;
+    const pts = [];
+    for (let k = lay[e.parent] + 1; k < lay[e.child]; k++) {
+      const d = `\u0000${e.parent}>${e.child}:${k}`;  // node ids never hold a NUL; the same edge, the same id
+      layers[k].push(d); lay[d] = k; point.add(d); pts.push(d);
+      names[d] = names[e.child] != null ? names[e.child] : e.child;
+      unit.push({child: d, parent: up}); up = d;
+    }
+    unit.push({child: e.child, parent: up});
+    via.set(e, pts);
+  }
+  const order = dagOrder(layers, unit, names), all = order.flat();
+  const ups = {}, downs = {}, x = {};  // x: centres
+  for (const id of all) { ups[id] = []; downs[id] = []; }
+  for (const e of unit) { ups[e.child].push(e.parent); downs[e.parent].push(e.child); }
+  const half = id => point.has(id) ? 0 : o.w / 2, gap = (a, b) => half(a) + half(b) + o.gx;
+  const mean = (ns, own) => ns.length ? ns.reduce((s, n) => s + x[n], 0) / ns.length : own;
+  const place = (row, want) => {  // keep the order and the gaps; halfway between pushing right and pushing left
+    const L = [], R = [], n = row.length;
+    for (let i = 0; i < n; i++) L[i] = i ? Math.max(want[i], L[i - 1] + gap(row[i - 1], row[i])) : want[i];
+    for (let i = n - 1; i >= 0; i--) R[i] = i < n - 1 ? Math.min(want[i], R[i + 1] - gap(row[i], row[i + 1])) : want[i];
+    row.forEach((id, i) => { x[id] = (L[i] + R[i]) / 2; });
+  };
+  place(order[0] || [], (order[0] || []).map(() => 0));
+  const down = () => { for (let k = 1; k < order.length; k++) place(order[k], order[k].map(id => mean(ups[id], x[id]))); };
+  const up = () => { for (let k = order.length - 2; k >= 0; k--) place(order[k], order[k].map(id => mean(downs[id], x[id]))); };
+  down(); up(); down();
+  const left = Math.min(...all.map(id => x[id] - half(id))), right = Math.max(...all.map(id => x[id] + half(id)));
+  const at = id => ({x: x[id] - left + o.pad, y: o.pad + lay[id] * (o.h + o.gy)});  // centre x, top y
+  const nodes = {}, r = v => Math.round(v * 10) / 10;  // rounded: sums in another edge order may differ in the last bit
+  for (const id of all) if (!point.has(id)) { const p = at(id); nodes[id] = {x: r(p.x - o.w / 2), y: p.y, layer: lay[id]}; }
+  const out = links.map(e => {
+    const P = at(e.parent), C = at(e.child);
+    let cx = P.x, cy = P.y + o.h, d = `M${r(cx)} ${r(cy)}`;
+    const to = (x2, y2) => { const ym = r((cy + y2) / 2); d += `C${r(cx)} ${ym} ${r(x2)} ${ym} ${r(x2)} ${r(y2)}`; };
+    for (const v of via.get(e)) {  // through each point: down its layer straight, so it never cuts a box beside it
+      const p = at(v);
+      to(p.x, p.y); d += `L${r(p.x)} ${r(p.y + o.h)}`; cx = p.x; cy = p.y + o.h;
+    }
+    const lx = r((cx + C.x) / 2), ly = r((cy + C.y) / 2);  // the weight sits on the last stretch, above the child
+    to(C.x, C.y);
+    return Object.assign({}, e, {d, lx, ly});
+  });
+  return {nodes, edges: out, order: order.map(row => row.filter(id => !point.has(id))),
+          width: all.length ? right - left + 2 * o.pad : 0,
+          height: order.length ? 2 * o.pad + order.length * o.h + (order.length - 1) * o.gy : 0};
+}
+function dagWrap(text, per, max) {  // lines of at most `per` characters; what does not fit in `max` lines ends in «…»
+  const all = [];
+  let cur = "";
+  for (let w of String(text).trim().split(/\s+/).filter(Boolean)) {
+    while (w.length > per) { if (cur) { all.push(cur); cur = ""; } all.push(w.slice(0, per)); w = w.slice(per); }
+    if (cur && cur.length + 1 + w.length <= per) cur += " " + w;
+    else { if (cur) all.push(cur); cur = w; }
+  }
+  if (cur) all.push(cur);
+  if (all.length <= max) return all;
+  return all.slice(0, max - 1).concat([all.slice(max - 1).join(" ").slice(0, per - 1).trimEnd() + "…"]);
+}
+// </dag-layout>
+const model = s => (s.models[0] || [""])[0].replace(/^claude-/, "");
+const DESKTOP = {here: ["ok", N("yes")], archived: ["mut", N("archived")], other: ["warn", N("other account")], none: ["mut", N("no")], na: ["mut", "—"]};
+
+const STATUS = {live: ["ok", N("● live now")], active: ["", N("not settled")], settled: ["mut", N("settled")], snoozed: ["warn", N("snoozed")]};  // one status from every app that keeps one (s.status_src names them)
+const SOURCES = {"session file": N("session file"), "T3 Code (archived)": N("T3 Code (archived)")};  // the sources the server names that have a translation
+const srcNote = s => L("from: {0}", (s.status_src || []).map(x => Object.hasOwn(SOURCES, x) ? L(SOURCES[x]) : x).join(", "));
+const COLS = [
+  ["sel", "", s => `<td class="chk"><input type="checkbox" data-id="${s.id}" ${S.checked.has(s.id) ? "checked" : ""}></td>`],
+  ["last_ms", N("Activity"), s => `<td class="nw">${whenWd(s.last_ms)}<div class="sub">${L("created {0}", day(s.first_ms))}</div></td>`],
+  ["app", N("App"), s => `<td class="nw">${esc(appLabel(s.app))}${s.apps.length > 1 ? `<div class="sub">${L("then {0}", esc(s.apps.slice(1).map(appLabel).join(", ")))}</div>` : ""}</td>`],
+  ["account_label", N("Account"), s => `<td class="nw">${esc(appLabel(s.account_label))}${s.desktop_elsewhere && s.desktop_elsewhere.length ? `<br><span class="sub" title="${L("Desktop lists this session under these accounts: it was moved, the conversation stayed under its original account")}">${L("→ moved to {0}", esc(s.desktop_elsewhere.map(appLabel).join(", ")))}</span>` : ""}</td>`],
+  ["dir", N("Folder"), s => `<td><div class="path" title="${esc(s.last_cwd || s.cwd)}">&lrm;${esc(s.last_cwd || s.cwd)}</div><div class="sub">${esc(s.branch || "")}</div></td>`],
+  ["title", N("Title"), s => `<td><div class="title">${s.desktop_state === "archived" ? `<span class="tag mut abadge">${L("archived")}</span>` : ""}${esc(s.title || L("(empty session)"))}</div>${snippet(s)}` +
+    `<button class="rx" tabindex="-1" title="${s.hidden ? L("Restore to the list") : L("Hide from the list")}">${s.hidden ? "↺" : "✕"}</button></td>`],
+  ["model", N("Model"), s => `<td class="nw">${esc(model(s))}${s.models.length > 1 ? ` <span class="sub">+${s.models.length - 1}</span>` : ""}</td>`],
+  ["n_user", N("Msgs"), s => `<td class="num">${s.n_user || ""}</td>`],
+  ["ctx_tokens", N("Context"), s => `<td class="num" title="${L("context at the last turn; total output {0}", tokens(s.out_tokens))}">${tokens(s.ctx_tokens)}</td>`],
+  ["id", "ID", s => `<td class="id" title="${s.id}">${s.id.slice(0, 8)}</td>`],
+  ["desktop_state", "Desktop", s => `<td><span class="tag ${DESKTOP[s.desktop_state][0]}">${L(DESKTOP[s.desktop_state][1])}</span></td>`],
+  ["status", N("Status"), s => `<td>${STATUS[s.status] ? `<span class="tag ${STATUS[s.status][0]}" title="${esc(srcNote(s))}">${L(STATUS[s.status][1])}</span>` : ""}</td>`],
+];
+const sortValue = (s, key) => key === "dir" ? dirKey(s) : key === "model" ? model(s) : s[key];
+
+// filters and sorting are remembered in localStorage between reloads
+// <saved-filters>
+let SAVED = {};
+try { SAVED = JSON.parse(localStorage.getItem("sbFilters") || "{}") || {}; } catch (e) {}
+// The app filter is saved as the label itself, and the server's labels used to be Russian. The escapes spell the old
+// "Console", "unknown" and " (console)", so that a choice saved then still selects its option.
+if (typeof SAVED.fApp === "string") SAVED.fApp = SAVED.fApp
+  .replace(/^\u041a\u043e\u043d\u0441\u043e\u043b\u044c$/, "Console")
+  .replace(/^\u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u043e$/, "unknown")
+  .replace(/ \(\u043a\u043e\u043d\u0441\u043e\u043b\u044c\)$/, " (console)");
+// </saved-filters>
+function saveFilters() {
+  SAVED = {};
+  for (const id of FILTERS) SAVED[id] = $(id).value;
+  SAVED.fEmpty = $("fEmpty").checked; SAVED.fArch = $("fArch").checked; SAVED.colorF = S.colorF; SAVED.dirs = [...S.dirs]; SAVED.dirTrees = [...S.dirTrees]; SAVED.sort = S.sort;
+  try { localStorage.setItem("sbFilters", JSON.stringify(SAVED)); } catch (e) {}
+}
+function restoreFilters() {
+  for (const id of FILTERS) {
+    const el = $(id), v = SAVED[id];
+    if (v != null && [...el.options].some(o => o.value === v)) el.value = v;  // account/app options come later, in fillSelect
+  }
+  $("fEmpty").checked = !!SAVED.fEmpty; $("fArch").checked = !!SAVED.fArch; S.colorF = SAVED.colorF || null;
+  S.dirs = new Set(Array.isArray(SAVED.dirs) ? SAVED.dirs : []);
+  S.dirTrees = new Set(Array.isArray(SAVED.dirTrees) ? SAVED.dirTrees : []);
+  if (SAVED.sort && SAVED.sort.key) S.sort = SAVED.sort;
+}
+function fillSelect(id, all, values) {
+  const el = $(id), keep = el.value || (SAVED[id] ?? "");  // before the first fill, take the remembered choice
+  el.innerHTML = `<option value="">${all}</option>` + values.map(([v, label, n]) => `<option value="${esc(v)}">${esc(label)} (${n})</option>`).join("");
+  el.value = [...el.options].some(o => o.value === keep) ? keep : "";
+}
+function counted(rows, keyFn, labelFn) {
+  const m = new Map();
+  for (const s of rows) { const k = keyFn(s); const e = m.get(k) || [k, labelFn(s), 0]; e[2]++; m.set(k, e); }
+  return [...m.values()].sort((a, b) => b[2] - a[2]);
+}
+
+function visible(ignoreColor) {
+  const hid = $("fHidden").value;
+  const acc = $("fAccount").value, app = $("fApp").value, days = +$("fPeriod").value, dsk = $("fDesktop").value, stf = $("fStatus").value;
+  const empty = $("fEmpty").checked, arch = $("fArch").checked;
+  let since = 0;
+  // N days = today plus the N-1 calendar days before it, counted from midnight
+  if (days) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (days - 1)); since = d.getTime(); }
+  const {key, dir: sd} = S.sort;
+  return S.rows.filter(s =>
+    (hid === "all" || (hid === "hidden") === !!s.hidden) && (ignoreColor || !S.colorF || s.color === S.colorF) && (empty || s.n_user > 0 || s.n_assistant > 0) && (arch || s.desktop_state !== "archived") &&(!acc || s.account_key === acc) && (!app || s.app === app) && (!dirsOn() || dirMatch(dirKey(s), S.dirs, S.dirTrees)) &&
+    (!since || s.last_ms >= since) && (!dsk || (dsk === "here" ? s.desktop_state === "here" : s.desktop_state !== "here" && s.desktop_state !== "na")) && (!stf || (stf === "none" ? !s.status : s.status === stf)) && (!S.found || S.found.has(s.id))
+  ).sort((a, b) => {
+    const x = sortValue(a, key), y = sortValue(b, key);
+    return (typeof x === "number" || typeof y === "number" ? (x || 0) - (y || 0) : String(x || "").localeCompare(String(y || ""))) * sd;
+  });
+}
+
+// column widths in px, kept in localStorage; the title column has no default and takes what is left
+const DEF_W = {sel: 36, last_ms: 125, app: 115, account_label: 130, dir: 230, model: 110, n_user: 75, ctx_tokens: 85, id: 85, desktop_state: 125, status: 95};
+let W = {};
+try { W = JSON.parse(localStorage.getItem("sbColW") || "{}"); } catch (e) {}
+const saveW = () => { try { localStorage.setItem("sbColW", JSON.stringify(W)); } catch (e) {} };
+function applyWidths() {
+  $("cg").innerHTML = COLS.map(([k]) => { const w = W[k] ?? DEF_W[k]; return `<col data-k="${k}"${w ? ` style="width:${w}px"` : ""}>`; }).join("");
+}
+
+// <col-order> no DOM: test_page_colorder.py runs this block under node.
+// The saved order with this version's columns: unknown keys and duplicates are dropped, "sel" is first, and a column
+// the saved order does not have yet goes right after the column that precedes it in the defaults (a new version adds
+// a column: the user's order must survive). Anything that is not a list gives the defaults.
+function mergeOrder(saved, defaults) {
+  if (!Array.isArray(saved)) return defaults.slice();
+  const out = ["sel"];
+  for (const k of saved) if (defaults.includes(k) && !out.includes(k)) out.push(k);
+  defaults.forEach((k, i) => {
+    if (out.includes(k)) return;
+    const at = i ? out.indexOf(defaults[i - 1]) : -1;  // earlier defaults are already placed, so this is found
+    out.splice(at + 1, 0, k);
+  });
+  return out;
+}
+// </col-order>
+// column order: drag a header onto another; kept in localStorage; "sel" stays first
+let ORDER = ["sel", "last_ms", "title", "app", "account_label", "dir", "model", "n_user", "ctx_tokens", "id", "desktop_state", "status"];
+try { ORDER = mergeOrder(JSON.parse(localStorage.getItem("sbColOrder") || "null"), ORDER); } catch (e) {}
+function arrange() {  // put COLS and the filter row cells in ORDER
+  COLS.sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]));
+  for (const k of ORDER) { const th = document.querySelector(`#filters th[data-k="${k}"]`); if (th) $("filters").appendChild(th); }
+}
+arrange();
+let dragK = null;
+const clearIns = () => { for (const t of $("cols").children) t.classList.remove("ins-l", "ins-r"); };
+const dropLeft = (e, th) => { const r = th.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; };
+$("cols").ondragstart = e => {
+  const th = e.target.closest("th");
+  if (!th || th.dataset.k === "sel") return e.preventDefault();
+  dragK = th.dataset.k; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragK);
+};
+$("cols").ondragover = e => {
+  const th = e.target.closest("th"); if (!dragK || !th || th.dataset.k === "sel") return;
+  e.preventDefault(); clearIns(); th.classList.add(dropLeft(e, th) ? "ins-l" : "ins-r");
+};
+$("cols").ondrop = e => {
+  const th = e.target.closest("th"), k = dragK; dragK = null; clearIns();
+  if (!k || !th || th.dataset.k === "sel" || th.dataset.k === k) return;
+  e.preventDefault();
+  ORDER = ORDER.filter(x => x !== k);
+  const i = ORDER.indexOf(th.dataset.k);
+  ORDER.splice(dropLeft(e, th) ? i : i + 1, 0, k);
+  try { localStorage.setItem("sbColOrder", JSON.stringify(ORDER)); } catch (e) {}
+  arrange(); applyWidths(); render();
+};
+$("cols").ondragend = () => { dragK = null; clearIns(); };
+$("cols").onmousedown = e => {
+  const h = e.target.closest(".rz"); if (!h) return;
+  e.preventDefault();
+  const th = h.parentElement, k = th.dataset.k, i = th.cellIndex, col = $("cg").children[i];
+  const x0 = e.clientX, w0 = th.offsetWidth;
+  h.classList.add("drag"); document.body.classList.add("resizing");
+  const move = ev => { col.style.width = Math.max(40, w0 + ev.clientX - x0) + "px"; };
+  const up = () => {
+    document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
+    document.body.classList.remove("resizing"); h.classList.remove("drag");
+    W[k] = parseInt(col.style.width); saveW();
+  };
+  document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
+};
+$("cols").ondblclick = e => {  // double click on a handle restores the default width
+  const h = e.target.closest(".rz"); if (!h) return;
+  delete W[h.parentElement.dataset.k]; saveW(); applyWidths();
+};
+
+const COLORS = [["red", N("red")], ["orange", N("orange")], ["yellow", N("yellow")], ["green", N("green")], ["blue", N("blue")], ["purple", N("purple")]];
+const dots = (cls, cur) => COLORS.map(([c, n]) => `<button class="dot ${cls}${cur === c ? " on" : ""}" data-c="${c}" data-col="${c}" title="${L(n)}"></button>`).join("")
+  + `<button class="dot none ${cls}" data-col="" title="${L("No color")}">✕</button>`;
+async function setColor(ids, color) {
+  try { toast((await api("/api/color", {ids, color: color || null})).message); load(); } catch (e) { toast(e.message, true); }
+}
+$("bColors").onclick = e => { const b = e.target.closest(".dot"); if (b && S.checked.size) setColor([...S.checked], b.dataset.col); };
+function renderColorF() {  // a big dot and the number of sessions of that colour under the other filters
+  const n = {};
+  for (const s of visible(true)) if (s.color) n[s.color] = (n[s.color] || 0) + 1;
+  $("colorF").innerHTML = COLORS.map(([c, name]) =>
+    `<button class="cf${S.colorF === c ? " on" : ""}" data-col="${c}" title="${L("Only {0}", L(name))}"><span class="dot" data-c="${c}"></span><span class="cn">${n[c] || 0}</span></button>`).join("");
+}
+$("colorF").onclick = e => { const b = e.target.closest(".cf"); if (b) { S.colorF = S.colorF === b.dataset.col ? null : b.dataset.col; render(); } };
+// sticky offsets of the table header follow the real heights, however the top bar wraps or changes
+function setHeadVars() {
+  const h = $("head").offsetHeight, st = document.documentElement.style;
+  st.setProperty("--head", h + "px");
+  st.setProperty("--head2", (h + $("cols").offsetHeight) + "px");
+}
+new ResizeObserver(setHeadVars).observe($("head"));
+new ResizeObserver(setHeadVars).observe($("cols"));
+const FILTERS = ["fAccount", "fApp", "fPeriod", "fDesktop", "fStatus", "fHidden"];
+
+// folder filter: a folder tree with search; a checkbox picks one folder, the "⊂ N" chip picks it with all its subfolders
+const dirsOn = () => S.dirs.size + S.dirTrees.size;
+function dirLabel() {
+  const n = dirsOn(), name = k => (S.dirList.find(d => d.k === k) || {label: k}).label;
+  if (!n) return L("all folders");
+  if (n === 1) return S.dirs.size ? name([...S.dirs][0]) : name([...S.dirTrees][0]) + L(" + subfolders");
+  return L("folders: {0}", n);
+}
+function renderDirMenu() {
+  const q = $("dirQ").value.trim().toLowerCase();
+  const inTree = k => [...S.dirTrees].some(t => t !== k && underDir(k, t));  // already taken in by a chosen root above
+  $("dirList").innerHTML = S.dirList.filter(d => !q || d.label.toLowerCase().includes(q)).map(d => {
+    const covered = inTree(d.k), tree = S.dirTrees.has(d.k), k = esc(d.k);
+    const cb = d.n ? `<input type="checkbox" data-k="${k}" ${S.dirs.has(d.k) || tree || covered ? "checked" : ""} ${tree || covered ? "disabled" : ""}>` : '<span class="dcb"></span>';
+    const chip = d.kids ? `<button class="dt${tree || covered ? " on" : ""}" data-t="${k}" ${covered ? "disabled" : ""} title="${L("With subfolders: {0}", d.total)}">⊂ ${d.total}</button>` : "";
+    return `<div class="di" style="padding-left:${4 + (q ? 0 : d.depth * 14)}px"><label>${cb}<span class="dl" title="${esc(d.label)}">${esc(q ? d.label : d.rel)}</span><span class="sub">${d.n || ""}</span></label>${chip}</div>`;
+  }).join("") || `<div class="sub" style="padding:6px 8px">${L("no matches")}</div>`;
+}
+function setDirs() {
+  const on = dirsOn() > 0;
+  $("dirBtn").textContent = dirLabel(); $("dirBtn").classList.toggle("on", on); $("dirX").hidden = !on;
+}
+function clearDirs() { S.dirs.clear(); S.dirTrees.clear(); }
+$("dirBtn").onclick = e => { e.stopPropagation(); const m = $("dirMenu"); m.hidden = !m.hidden; if (!m.hidden) { $("dirQ").value = ""; renderDirMenu(); $("dirQ").focus(); } };
+$("dirMenu").onclick = e => e.stopPropagation();
+$("dirQ").oninput = renderDirMenu;
+$("dirList").onchange = e => { const k = e.target.dataset.k; e.target.checked ? S.dirs.add(k) : S.dirs.delete(k); render(); };
+$("dirList").onclick = e => {
+  const b = e.target.closest("button[data-t]"); if (!b) return;
+  const k = b.dataset.t;
+  if (S.dirTrees.has(k)) S.dirTrees.delete(k);
+  else {  // a root makes the choices inside it redundant
+    for (const d of [...S.dirs]) if (underDir(d, k)) S.dirs.delete(d);
+    for (const t of [...S.dirTrees]) if (underDir(t, k)) S.dirTrees.delete(t);
+    S.dirTrees.add(k);
+  }
+  renderDirMenu(); render();
+};
+$("dirAll").onclick = () => { for (const cb of $("dirList").querySelectorAll("input:not(:disabled)")) S.dirs.add(cb.dataset.k); renderDirMenu(); render(); };
+$("dirNone").onclick = () => { clearDirs(); renderDirMenu(); render(); };
+$("dirX").onclick = e => { e.stopPropagation(); clearDirs(); render(); };
+document.addEventListener("click", () => { $("dirMenu").hidden = true; });
+// The title column must stay readable: when the table is narrower than the other columns plus MIN_TITLE,
+// columns are hidden in this order (least useful first) until the title fits.
+const MIN_TITLE = 280, HIDE_ORDER = ["id", "model", "n_user", "app", "account_label", "ctx_tokens", "desktop_state", "status", "dir"];
+function applyLayout() {
+  const dr = $("drawer").classList, goalPanel = goalsOn() && $("gpanel").classList.contains("open");
+  const shrink = dr.contains("open") ? !dr.contains("full") : goalPanel;  // .full stays on a closed panel
+  const pane = shrink && matchMedia("(min-width:1101px)").matches;
+  if (pane !== !!S.pane) {  // the list moves between the window scroll and its own scroll area: carry the position over
+    const y = S.pane ? document.body.scrollTop : window.scrollY;
+    document.documentElement.classList.toggle("dr", pane); document.body.classList.toggle("dr", pane);
+    S.pane = pane;
+    if (pane) document.body.scrollTop = y; else window.scrollTo(0, y);
+  }
+  const avail = pane ? document.body.clientWidth : document.documentElement.clientWidth;
+  const w = k => W[k] ?? DEF_W[k] ?? 0;
+  let used = COLS.reduce((a, c) => a + w(c[0]), 0);
+  const hide = [];
+  for (const k of HIDE_ORDER) { if (avail - used >= MIN_TITLE) break; used -= w(k); hide.push(k); }
+  const css = hide.map(k => `[data-k=${k}]{display:none}`).join("");
+  let st = $("colhide"); if (!st) { st = document.createElement("style"); st.id = "colhide"; document.head.append(st); }
+  if (st.textContent !== css) st.textContent = css;
+}
+// Everything a tick changes: the row checkboxes, "select all", the bulk bar. Cheap, so a tick does not rebuild the table.
+function renderSelection() {
+  const nChecked = S.checked.size, all = $("selAll");
+  for (const cb of $("rows").querySelectorAll('input[type="checkbox"]')) cb.checked = S.checked.has(cb.dataset.id);
+  all.checked = S.vis.length > 0 && S.vis.every(id => S.checked.has(id));
+  all.indeterminate = !all.checked && S.vis.some(id => S.checked.has(id));
+  // the bulk bar takes the place of the "now" line, so the header keeps its height and the table stays where it is
+  $("bulk").classList.toggle("off", !nChecked);
+  $("nsel").textContent = L("Selected: {0}", nChecked);
+  fillBulkAccounts();
+  const hasClaude = [...S.checked].some(id => !WHO[(S.rows.find(r => r.id === id) || {}).source]);
+  $("bAdopt").disabled = !hasClaude;
+  if ($("bAcc")) $("bAcc").disabled = !hasClaude;
+}
+// the account picker of the bulk bar: the Desktop accounts that have list records, the one Desktop is logged into first
+function fillBulkAccounts() {
+  const sel = $("bAcc"), accs = (S.meta && S.meta.desktop_accounts) || [];
+  const key = accs.map(a => a.account).join("|");
+  if (sel.dataset.key === key) return;
+  sel.dataset.key = key;
+  sel.innerHTML = accs.map(a => `<option value="${esc(a.account)}"${a.current ? " selected" : ""}>${esc(appLabel(a.label))}${a.current ? " · " + L("current in Desktop") : ""}</option>`).join("");
+  sel.hidden = accs.length < 2;
+}
+function render() {
+  applyLayout();
+  if (!$("cg").children.length) applyWidths();
+  $("cols").innerHTML = COLS.map(([k, name]) => `<th data-k="${k}" draggable="${k !== "sel"}" class="${S.sort.key === k ? "sorted" + (S.sort.dir > 0 ? " asc" : "") : ""}">${k === "sel" ? `<input type="checkbox" id="selAll" title="${L("Select all shown")}">` : L(name)}<span class="rz" title="${L("Drag to resize; double-click for default")}"></span></th>`).join("");
+  const rows = visible();
+  const focusId = document.activeElement && document.activeElement.closest ? (document.activeElement.closest("#rows tr") || {}).dataset?.id : null;
+  $("rows").innerHTML = rows.map(s => `<tr data-id="${s.id}" tabindex="-1"${s.color ? ` data-c="${s.color}"` : ""} class="${S.sel === s.id ? "sel" : ""}${s.desktop_state === "archived" ? " arch" : ""}">${COLS.map(c => c[2](s).replace("<td", `<td data-k="${c[0]}"`)).join("")}</tr>`).join("");
+  // one row is a Tab stop (roving tabindex); the row that had focus before the rebuild gets it back
+  const keepRow = focusId && $("rows").querySelector(`tr[data-id="${focusId}"]`);
+  if (keepRow) { keepRow.tabIndex = 0; keepRow.focus({preventScroll: true}); } else if ($("rows").firstElementChild) $("rows").firstElementChild.tabIndex = 0;
+  $("empty").hidden = rows.length > 0;
+  S.vis = rows.map(s => s.id);
+  const ids = new Set(S.rows.map(s => s.id));
+  const shown = new Set(S.vis);  // a tick on a row that a filter or search hid would make the bulk bar act on rows nobody sees
+  for (const id of S.checked) if (!ids.has(id) || !shown.has(id)) S.checked.delete(id);
+  renderSelection();
+  // "of M" counts what the list holds before any narrowing filter: hidden, empty and archived sessions are left out
+  // unless their own switch is on, so the number matches what the user considers "all"
+  const hidSel = $("fHidden").value, inclEmpty = $("fEmpty").checked, inclArch = $("fArch").checked;
+  const total = S.rows.filter(s => (hidSel === "all" || (hidSel === "hidden") === !!s.hidden) && (inclEmpty || s.n_user > 0 || s.n_assistant > 0) && (inclArch || s.desktop_state !== "archived")).length;
+  $("count").textContent = L("{0} of {1}", rows.length, total);
+  setHeadVars();
+  renderColorF();
+  setDirs();
+  let active = $("fEmpty").checked || $("fArch").checked || !!S.colorF || dirsOn() > 0 || !!$("q").value.trim();
+  for (const id of FILTERS) {
+    const on =!!$(id).value && $(id).value !== "0";
+    $(id).classList.toggle("on", on); active = active || on;
+    $(id).nextElementSibling.hidden = !on;
+  }
+  $("reset").hidden = !active; $("emptyReset").hidden = !active;
+  if (S.restored) saveFilters();
+}
+
+async function load({timer} = {}) {
+  $("refresh").disabled = true;
+  try {
+    const data = await api("/api/sessions");
+    S.rows = data.sessions; S.meta = data.meta;
+    fillSelect("fAccount", L("all accounts"), counted(S.rows, s => s.account_key, s => appLabel(s.account_label)));
+    fillSelect("fApp", L("all apps"), counted(S.rows, s => s.app, s => appLabel(s.app)));
+    S.dirList = dirTree(counted(S.rows, dirKey, s => s.last_cwd || s.cwd || "?"));
+    renderDirMenu();
+    const m = S.meta;
+    $("who").textContent = `${L("Now: console —")} ${m.cli ? appLabel(m.cli.label) : "?"}, Desktop — ${m.desktop ? appLabel(m.desktop.label) : "?"}. ${L("Files re-read:")} ${m.scanned}.`;
+    render();
+    // the remembered matches are from before the refresh. The search over all files costs a second or so: the timer
+    // leaves it, typing, “Refresh” and the actions repeat it
+    if ($("q").value.trim() && !(timer && $("fFull").checked)) runSearch();
+    // a link to one session's page («#<id>»): its chat is not loaded yet. Read once: the list is re-read every 30 s,
+    // and reading the address again reopened a panel the user had closed
+    const fromHash = !S.addressRead && !S.sel && location.hash.length > 1;
+    S.addressRead = true;
+    if (fromHash) S.sel = decodeURIComponent(location.hash.slice(1));
+    if (S.sel) openSession(S.sel, !fromHash);
+  } catch (e) { toast(e.message, true); }
+  $("refresh").disabled = false;
+}
+
+async function runSearch() {
+  const q = $("q").value.trim(), seq = ++S.searchSeq, full = $("fFull").checked;
+  if (!parseTerms(q).length) { S.found = null; S.snip = {}; S.words = []; return render(); }  // empty, or only quote marks
+  if (full) $("count").textContent = L("searching all files…");
+  try {
+    const r = await api("/api/search?q=" + encodeURIComponent(q) + (full ? "&full=1" : ""));
+    if (seq !== S.searchSeq) return;
+    S.found = new Set(r.ids); S.snip = r.snippets || {}; S.words = parseTerms(q);
+    render();
+    if (full) $("count").textContent += ` · ${r.seconds} ${L("s")}`;
+  } catch (e) { toast(e.message, true); }
+}
+// <search-terms>
+// Search terms like the server's si.parse_query: a "quoted part" is one phrase, other words are terms of their own.
+const parseTerms = q => (q.match(/"([^"]+)"|[^\s"]+/g) || [])
+  .map(t => t.replace(/"/g, "").replace(/[\u2018\u2019]/g, "'").trim().split(/\s+/).join(" ").toLowerCase()).filter(Boolean);
+// One regex for all terms: a space stands for any whitespace, an apostrophe for either spelling.
+const termRx = terms => new RegExp(terms.slice().sort((a, b) => b.length - a.length)
+  .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+").replace(/'/g, "['\u2018\u2019]")).join("|"), "gi");
+// </search-terms>
+function snippet(s) {
+  const text = S.snip[s.id];
+  if (!text || !S.words.length) return "";
+  // the server starts a snippet of the user's own message with "You: "; the rest is the transcript's text
+  const marked = text.replace(/[\u0001\u0002]/g, "").replace(/^You:/, () => L("You:")).replace(termRx(S.words), m => "\u0001" + m + "\u0002");
+  return `<div class="sub snip">${esc(marked).replace(/\u0001/g, "<mark>").replace(/\u0002/g, "</mark>")}</div>`;
+}
+// The terms of the search that found the open session, or none (a session shown for its title or folder has no hit inside).
+const hitTerms = s => S.words.length && S.snip[s.id] ? S.words : [];
+// Wrap every occurrence of the terms in the loaded messages in <mark>; text already marked is skipped.
+function markHits(root, terms) {
+  if (!terms.length) return;
+  const rx = termRx(terms), nodes = [];
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: n =>
+    n.parentElement.closest("mark, script, style, .who, button") || !n.parentElement.closest(".msg.md") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+  while (walk.nextNode()) nodes.push(walk.currentNode);
+  for (const n of nodes) {
+    const text = n.nodeValue; rx.lastIndex = 0;
+    let at = 0, m, frag = null;
+    while ((m = rx.exec(text)) && m[0]) {
+      frag ||= document.createDocumentFragment();
+      frag.append(text.slice(at, m.index));
+      const mk = document.createElement("mark"); mk.textContent = m[0]; frag.append(mk);
+      at = m.index + m[0].length;
+    }
+    if (frag) { frag.append(text.slice(at)); n.replaceWith(frag); }
+  }
+}
+
+const WHO = {antigravity: "Antigravity", codex: "Codex"};  // sessions of other programs than Claude Code
+const resumeCommand = s => {
+  const cwd = s.last_cwd || s.cwd || "";
+  if (s.source === "antigravity") {
+    return s.ag_surface === "cli" ? `cd "${cwd}"; agy --conversation ${s.id}` : `cd "${cwd}"`;
+  }
+  return `cd "${cwd}"; ${s.source === "codex" ? "codex resume" : "claude -r"} ${s.id}`;
+};
+
+function openSession(id, keepBody) {
+  const s = S.rows.find(r => r.id === id);
+  if (!s) return closeDrawer();
+  const same = S.picked.id === id;
+  if (!same) S.picked = {id};  // another session starts from its own defaults
+  const isAg = s.source === "antigravity", other = !!WHO[s.source];
+  S.sel = id;
+  $("dtitle").textContent = s.title || L("(empty session)");
+  // accounts Desktop keeps list records for; the session can be listed in any of them that lacks it
+  const accs = (S.meta && S.meta.desktop_accounts) || [];
+  const has = a => (s.desktop || []).some(r => r.account === a.account && r.org === a.org);
+  const free = accs.filter(a => !has(a));
+  const pick = (free.find(a => a.current) || free[0] || {}).account;
+  const canAdopt = accs.length ? free.length > 0 : s.desktop_state === "none" || s.desktop_state === "other";
+  const accSel = !other && accs.length > 1 ? `<select id="dAcc" title="${L("Which Desktop account to list the session in")}">` +
+    accs.map(a => `<option value="${esc(a.account)}" ${has(a) ? "disabled" : ""} ${a.account === pick ? "selected" : ""}>${esc(appLabel(a.label))}${a.current ? " · " + L("current in Desktop") : ""}${has(a) ? " · " + L("already there") : ""}</option>`).join("") +
+    `</select>` : "";
+  const appBtns =
+    (s.t3_url ? `<button data-act="open-t3">${L("Open in T3 Code")}</button>` : "") +
+    (isAg && (s.ag_surface === "app" || s.ag_surface === "ide") ? `<button data-act="open-ag">${L("Open Antigravity")}</button>` : "");
+  const deskBtns = other ? "" :
+    `<button data-act="adopt" ${canAdopt ? "" : "disabled"} title="${canAdopt ? "" : L("already in every Desktop account")}">${L("Show in Desktop")}</button>` + accSel;
+  const deskChk = other ? "" :
+    `<label class="chk" title="${L("Also archive or restore in Claude Desktop, in every account that has the session")}"><input id="dDesk" type="checkbox" ${s.desktop.length ? "checked" : "disabled"}> ${L("and in Desktop")}</label>`;
+  const html =
+    `<button class="primary" data-act="copy">${L("Copy command")}</button><button data-act="term">${L("Open terminal")}</button>` +
+    appBtns + deskBtns +
+    `<button data-act="${s.hidden ? "unhide" : "hide"}">${s.hidden ? L("Restore") : L("Hide")}</button>` +
+    deskChk +
+    `<span class="sw" id="dColors" title="${L("Session color")}">${dots("dc", s.color)}</span>` +
+    `<span class="menu" id="expMenu"><button data-act="exportmenu" aria-haspopup="menu">${L("Export ▾")}</button><div class="pop" role="menu">` +
+    `<button role="menuitem" data-act="export">Markdown (.md)<small>${L("the whole conversation in one file")}</small></button>` +
+    `<button role="menuitem" data-act="export-html">${L("Printable page (.html)")}<small>${L("open it and choose “Print / Save as PDF”")}</small></button></div></span>`;
+  // The 30 s re-read comes here too. Same session, same buttons: leave them alone, or the picked account, the
+  // checkbox, an open menu and the focus are lost. Changed buttons: what the user picked is carried over.
+  if (S.drawn !== id + "\n" + html) {
+    const menuOpen = same && !!$("expMenu") && $("expMenu").classList.contains("open");
+    $("actions").innerHTML = html;
+    S.drawn = id + "\n" + html;
+    if (menuOpen) $("expMenu").classList.toggle("open");
+    if ($("dAcc") && free.some(a => a.account === S.picked.account)) $("dAcc").value = S.picked.account;
+    if ($("dDesk") && s.desktop.length && S.picked.desk !== undefined) $("dDesk").checked = S.picked.desk;
+  }
+  setFullIcon();
+  if (!keepBody) showChat(s);
+  $("drawer").classList.add("open");
+  markSel();
+}
+// opening/closing the panel only moves the "selected" mark and the layout; no need to rebuild every row
+function markSel() { for (const tr of $("rows").children) tr.classList.toggle("sel", tr.dataset.id === S.sel); applyLayout(); }
+function closeDrawer() {
+  S.sel = null; $("drawer").classList.remove("open"); markSel();
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);  // nor does a reload reopen it
+}
+// opens a session in this page (its chat too); the address follows, so a reload comes back to it
+function showSessionById(sid) {
+  if (!S.rows.some(r => r.id === sid)) return toast(L("The session is not in the list: refresh the list"), true);
+  history.replaceState(null, "", "#" + sid);
+  openSession(sid);
+}
+
+// Switching Conversation -> Details -> Conversation keeps the loaded messages and the scroll position.
+const TOK_KINDS = [["in", N("Input (uncached)")], ["cache_read", N("Cache read")], ["cache_write", N("Cache write")], ["out", N("Output")]];
+function fmtTok(v) { return v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "k" : String(v); }
+// One row per kind with a share column; used for the last turn's context and for the session totals.
+function tokTable(cols) {  // cols: [[header, {kind: n}], ...]
+  const sum = c => Object.values(c).reduce((a, b) => a + b, 0);
+  const head = cols.map(([h]) => `<th colspan="2">${esc(h)}</th>`).join("");
+  const rows = TOK_KINDS.map(([k, label]) => `<tr><td>${L(label)}</td>` + cols.map(([, c]) => {
+    const tot = sum(c);
+    return `<td class="r">${fmtTok(c[k])}</td><td class="r sub">${tot ? (100 * c[k] / tot).toFixed(1) + "%" : ""}</td>`;
+  }).join("") + "</tr>").join("");
+  const foot = `<tr class="tt"><td>${L("Total")}</td>` + cols.map(([, c]) => `<td class="r">${fmtTok(sum(c))}</td><td></td>`).join("") + "</tr>";
+  return `<table class="tok">${cols.length > 1 ? `<thead><tr><th></th>${head}</tr></thead>` : ""}<tbody>${rows}${foot}</tbody></table>`;
+}
+// The transcript does not record the window (the "[1m]" variant is not stored for Claude models), so it is guessed
+// from the model name: Haiku 4.x = 200k, everything else = 1M; a session that went past 200k cannot be on 200k.
+function ctxWindow(s, used) {
+  if (s.ctx_window) return s.ctx_window;  // Codex writes it down
+  const model = (s.models && s.models[0] && s.models[0][0]) || "";
+  const w = /haiku|claude-(opus|sonnet)-4/.test(model) ? 2e5 : 1e6;
+  return used > w ? 1e6 : w;
+}
+function ctxBreakdown(s) {
+  if (!s.ctx_kinds) return "";
+  const used = Object.values(s.ctx_kinds).reduce((a, b) => a + b, 0), win = ctxWindow(s, used);
+  return `<b>${(100 * used / win).toFixed(1)}%</b> <span>${L("of window")}</span> ${fmtTok(win)} (${fmtTok(used)})` +
+    `<div class="ctxbar"><i style="width:${Math.min(100, 100 * used / win)}%"></i></div>` + tokTable([[L("Last turn"), s.ctx_kinds]]);
+}
+function tokBreakdown(s) {
+  if (!s.tok || !Object.values(s.tok).some(v => v)) return "";
+  const per = Object.entries(s.tok_by_model || {}).filter(([, t]) => Object.values(t).some(v => v));
+  return tokTable([[L("Total"), s.tok], ...(per.length > 1 ? per : [])]);
+}
+const COPY_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>';
+let chatKeep = null;  // {id, nodes, top}
+function showInfo(s) {
+  const body = $("dbody");
+  // keep the loaded chat only; while it is still loading the body holds just a placeholder, which must not be restored later
+  chatKeep = body.dataset.view === "chat" && S.sel === s.id && !body.dataset.loading ? {id: s.id, nodes: [...body.childNodes], top: body.scrollTop} : null;
+  body.dataset.view = "info";
+  $("toc").hidden = true;
+  const rows = [
+    ["ID", `<code>${s.id}</code>`, s.id],
+    [L("Command"), `<code>${esc(resumeCommand(s))}</code>`, resumeCommand(s)],
+    [L("App"), esc(appLabel(s.app)) + ` <span class="sub">(${esc(s.entrypoints.join(" → ") || L("no data"))}${s.ide ? ", IDE: " + esc(s.ide) : ""})</span>`, appLabel(s.app)],
+    [L("Account"), esc(appLabel(s.account_label)) + (s.account_src ? ` <span class="sub">${L("by {0}", esc(s.account_src))}</span>` : ""), appLabel(s.account_label)],
+    [L("Organization"), s.org ? `<code>${esc(s.org)}</code>` : "", s.org],
+    [L("Account (UUID)"), s.account ? `<code>${esc(s.account)}</code>` : "", s.account],
+    [L("Folder"), esc(s.cwd) + (s.last_cwd && s.last_cwd !== s.cwd ? `<br>${L("last: {0}", esc(s.last_cwd))}` : "") + (s.relocated ? `<br>${L("moved to: {0}", esc(s.relocated))}` : ""), s.cwd],
+    [L("Branch"), esc(s.branch), s.branch],
+    [L("Created"), when(s.first_ms, true), when(s.first_ms, true)],
+    [L("Last activity"), when(s.last_ms, true), when(s.last_ms, true)],
+    [L("Models"), s.models.map(([m, n]) => `${esc(m)} × ${n}`).join("<br>"), s.models.map(([m]) => m).join("\n")],
+    [L("Messages"), L("{0} from user, {1} replies", s.n_user, s.n_assistant)],
+    [L("Context at last turn"), ctxBreakdown(s)],
+    [L("Session tokens"), tokBreakdown(s)],
+    [L("Cost"), s.cost ? "$" + s.cost.toFixed(2) : "", s.cost ? "$" + s.cost.toFixed(2) : ""],
+    [L("Permission mode"), esc(s.permission), s.permission],
+    [s.source === "codex" ? "Codex CLI" : L("Claude Code version"), esc(s.version), s.version],
+    ["PR", s.prs.map(u => `<a href="${esc(u)}" target="_blank" rel="noreferrer">${esc(u)}</a>`).join("<br>"), s.prs.join("\n")],
+    ["T3 Code", s.t3_url ? `<code>${esc(s.t3_url)}</code>` : "", s.t3_url],
+    [L("Status"), STATUS[s.status] ? `${L(STATUS[s.status][1])} <span class="sub">${esc(srcNote(s))}</span>` : ""],
+    [L("Subagents"), s.subagents || ""],
+    [L("Continued in"), s.continued_in ? `<code>${esc(s.continued_in)}</code>` : "", s.continued_in],
+    [L("Desktop records"), WHO[s.source] ? "" : (s.desktop.map(r => `${esc(appLabel(r.label))}${r.archived ? " " + L("(archived)") : ""}${r.adopted ? " " + L("(adopted)") : ""}<br><span class="sub">${esc(r.path)}</span>`).join("<br>") || L("no")), WHO[s.source] ? "" : s.desktop.map(r => r.path).join("\n")],
+    [L("File"), `${esc(s.path)} <span class="sub">${(s.size / 1048576).toFixed(1)} ${L("MB")}</span>`, s.path],
+  ];
+  $("dbody").innerHTML = "<dl>" + rows.filter(r => r[1] !== "" && r[1] != null).map(([k, v, cp]) => `<dt>${k}</dt><dd>${v}${cp ? `<button class="cpv" data-cv="${esc(String(cp))}" title="${L("Copy")}">${COPY_ICON}</button>` : ""}</dd>`).join("") + "</dl>";
+}
+
+// ---- Markdown -> HTML. Everything is HTML-escaped first; only the tags built here reach the page.
+const LI = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/, FENCE = /^\s*```/, BLANK = /^\s*$/;
+const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+// Emphasis in escaped text. An underscore run next to a slash, a backslash or an extension belongs to a path
+// («pkg/__init__.py», «src/__tests__/a.js»), not to the prose.
+function emphasize(t) {
+  return t.replace(/\*\*([^*\n]+?)\*\*/g, "<b>$1</b>")
+  .replace(/(^|[^\w/\\.])__([^_\n]+?)__(?![\w/\\]|\.\w)/g, "$1<b>$2</b>")
+  .replace(/(^|[^\w*])\*([^*\s][^*\n]*?)\*(?![\w*])/g, "$1<i>$2</i>")
+  .replace(/(^|[^\w_/\\.])_([^_\s][^_\n]*?)_(?![\w_/\\]|\.\w)/g, "$1<i>$2</i>")
+  .replace(/~~([^~\n]+)~~/g, "<s>$1</s>");
+}
+function inline(src) {
+  const codes = [], links = [];
+  // \u0001 and \u0002 mark the places of code spans and links while the rest is formatted
+  let s = src.replace(/[\u0001\u0002]/g, "").replace(/`([^`\n]+)`/g, (m, c) => { codes.push(c); return "\u0001" + (codes.length - 1) + "\u0001"; });
+  s = esc(s)
+    // links first: emphasis must not reach into a target. It may hold spaces, as Claude writes "[x](docs/A b.md)";
+    // "<...>" wrapping is CommonMark's form for that
+    .replace(/\[([^\]\n]+)\]\(\s*(?:&lt;([^\n]+?)&gt;|([^)\n]*[^)\s]))\s*\)/g, (m, label, wrapped, bare) => {
+      const url = wrapped || bare, text = emphasize(label);
+      links.push(/^https?:\/\//.test(url)
+        ? `<a href="${url}" target="_blank" rel="noreferrer">${text}</a>` : `<a href="#" class="ref" data-file="${url}" title="${L("Open: {0}", url)}">${text}</a>`);
+      return "\u0002" + (links.length - 1) + "\u0002";
+    });
+  return emphasize(s).replace(/\u0002(\d+)\u0002/g, (m, n) => links[+n])
+    .replace(/\u0001(\d+)\u0001/g, (m, n) => `<code>${esc(codes[+n])}</code>`);
+}
+function mdList(lines, i) {
+  const first = lines[i].match(LI), base = first[1].length, ordered = /\d/.test(first[2]);
+  let html = ordered ? `<ol start="${parseInt(first[2])}">` : "<ul>";
+  while (i < lines.length) {
+    const m = lines[i].match(LI);
+    if (!m || m[1].length < base || /\d/.test(m[2]) !== ordered) break;
+    let item = inline(m[3]);
+    i++;
+    while (i < lines.length) {
+      const line = lines[i], next = line.match(LI);
+      if (next) {
+        if (next[1].length <= base) break;
+        const [nested, after] = mdList(lines, i);
+        item += nested; i = after;
+      } else if (BLANK.test(line)) {
+        let j = i + 1;
+        while (j < lines.length && BLANK.test(lines[j])) j++;
+        const resumed = j < lines.length && lines[j].match(LI);
+        if (!resumed || resumed[1].length < base) break;
+        i = j;
+      } else if (/^\s{2,}\S/.test(line) && !FENCE.test(line)) {
+        item += "<br>" + inline(line.trim()); i++;
+      } else break;
+    }
+    html += `<li>${item}</li>`;
+  }
+  return [html + (ordered ? "</ol>" : "</ul>"), i];
+}
+function md(text) {
+  const lines = text.replace(/\r/g, "").split("\n");
+  const cells = line => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => inline(c.trim().replace(/\\\|/g, "|")));
+  let html = "", i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    let m;
+    if (BLANK.test(line)) { i++; continue; }
+    if (FENCE.test(line)) {
+      const code = [];
+      for (i++; i < lines.length && !FENCE.test(lines[i]); i++) code.push(lines[i]);
+      i++;
+      html += `<div class="code"><button class="cp" title="${L("Copy block")}">${L("Copy|button")}</button><pre><code>${esc(code.join("\n"))}</code></pre></div>`;
+    } else if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+      html += `<div class="h h${m[1].length}">${inline(m[2])}</div>`; i++;
+    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      html += "<hr>"; i++;
+    } else if (line.includes("|") && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1])) {
+      html += "<table><thead><tr>" + cells(line).map(c => `<th>${c}</th>`).join("") + "</tr></thead><tbody>";
+      for (i += 2; i < lines.length && lines[i].includes("|") && !BLANK.test(lines[i]); i++)
+        html += "<tr>" + cells(lines[i]).map(c => `<td>${c}</td>`).join("") + "</tr>";
+      html += "</tbody></table>";
+    } else if (/^\s*>/.test(line)) {
+      const quote = [];
+      for (; i < lines.length && /^\s*>/.test(lines[i]); i++) quote.push(lines[i].replace(/^\s*>\s?/, ""));
+      html += `<blockquote>${md(quote.join("\n"))}</blockquote>`;
+    } else if (LI.test(line)) {
+      const [list, after] = mdList(lines, i);
+      html += list; i = after;
+    } else {
+      const para = [];
+      for (; i < lines.length && !BLANK.test(lines[i]) && !FENCE.test(lines[i]) && !LI.test(lines[i]) && !/^#{1,6}\s/.test(lines[i]) &&
+             !/^\s*>/.test(lines[i]) && !(lines[i].includes("|") && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1])); i++) para.push(inline(lines[i]));
+      html += `<p>${para.join("<br>")}</p>`;
+    }
+  }
+  return html;
+}
+
+// A run of tool calls collapses into one line: "Tools: 6 — Read, Bash ×5"; click to see each call.
+function toolBlock(text) {
+  const lines = text.split("\n"), names = new Map();
+  for (const line of lines) { const name = line.split(":")[0].trim(); names.set(name, (names.get(name) || 0) + 1); }
+  const summary = [...names].map(([name, n]) => esc(name) + (n > 1 ? " ×" + n : "")).join(", ");
+  return `<details class="msg tool"><summary>${L("Tools:")} ${lines.length} — ${summary}</summary><div class="calls">${esc(text)}</div></details>`;
+}
+
+// Collapsible table of contents of the user's own messages (hover the left strip; click the ☰ to pin it open).
+function buildToc() {
+  // built from the server's outline of the WHOLE session; messages not loaded yet are loaded when their entry is clicked
+  const body = $("dbody"), toc = $("toc"), list = $("toclist");
+  const outline = body.dataset.view === "chat" && S.outline && S.outline.id === S.sel ? S.outline.list : [];
+  toc.hidden = !outline.length;
+  list.replaceChildren(...outline.map((m, n) => {
+    const b = document.createElement("button");
+    b.className = "tocit"; b.dataset.i = m.i;
+    const text = m.text.replace(/\s+/g, " ").trim();
+    const t = document.createElement("span"); t.className = "t"; t.textContent = (n + 1) + ".";
+    b.append(t, text.slice(0, 120) || L("(empty)"));
+    b.title = text;
+    return b;
+  }));
+  markToc();
+}
+const msgEl = i => $("dbody").querySelector(`.msg[data-i="${i}"]`);
+function markToc() {
+  const items = [...$("toclist").children];
+  if (!items.length) return;
+  const edge = $("dbody").getBoundingClientRect().top + 40;
+  let cur = -1;  // entries above the loaded part are not in the page; the last one whose message passed the edge is current
+  items.forEach((b, n) => { const m = msgEl(b.dataset.i); if (m && m.getBoundingClientRect().top <= edge) cur = n; });
+  items.forEach((b, n) => b.classList.toggle("cur", n === cur));
+}
+$("toclist").onclick = async e => {
+  const b = e.target.closest(".tocit");
+  if (!b) return;
+  const i = +b.dataset.i, s = S.rows.find(r => r.id === S.sel);
+  if (!msgEl(i) && s && $("more")) {  // not loaded yet: fetch everything from that message up to what is shown
+    const start = +$("more").dataset.before;
+    await showChat(s, start, start - i);
+  }
+  const m = msgEl(i);
+  if (m) m.scrollIntoView({block: "start"});
+};
+$("tocgrip").onclick = () => $("toc").classList.toggle("pin");
+$("dbody").addEventListener("scroll", () => { if (!$("toc").hidden) markToc(); }, {passive: true});
+
+const ROLE = {user: N("User · {0}"), summary: N("Summary (context compaction) · {0}")};  // {0}: the time; a tool message is a toolBlock
+const whoLine = (role, source, at) => role === "assistant" ? (WHO[source] || "Claude") + " · " + when(at) : L(ROLE[role], when(at));
+async function showChat(s, before, limit) {
+  const body = $("dbody");
+  if (before == null && body.dataset.view === "info" && chatKeep && chatKeep.id === s.id) {
+    body.replaceChildren(...chatKeep.nodes); body.scrollTop = chatKeep.top;
+    body.dataset.view = "chat"; chatKeep = null;
+    buildToc();
+    return;
+  }
+  if (before == null) { chatKeep = null; body.dataset.view = "chat"; body.dataset.loading = "1"; body.innerHTML = `<div class="sub">${L("Reading the conversation…")}</div>`; $("toc").hidden = true; }
+  try {
+    // A session found by its content opens at the hit, with every earlier message loaded up to it. Paging back marks
+    // the terms of that first load, not of a search typed since.
+    const terms = before == null ? hitTerms(s) : JSON.parse(body.dataset.terms || "[]");
+    if (before == null) body.dataset.terms = JSON.stringify(terms);
+    const t = await api(`/api/session/${s.id}` + (before != null ? `?before=${before}` + (limit ? `&limit=${limit}` : "")
+      : terms.length ? "?find=" + encodeURIComponent(terms.map(w => '"' + w + '"').join(" ")) : ""));
+    if (before == null) delete body.dataset.loading;
+    if (S.sel !== s.id || body.dataset.view !== "chat") return;  // another session or the Details tab was opened while this was loading
+    if (before == null) S.outline = {id: s.id, list: t.outline || []};
+    const html = t.items.map((i, k) => i.role === "tool" ? toolBlock(i.text)
+      : `<div class="msg md ${i.role}" data-i="${t.start + k}"><div class="who">${whoLine(i.role, s.source, i.ts)}</div>${md(i.text)}</div>`).join("");
+    const more = t.start > 0 ? `<button id="more" data-before="${t.start}">${L("Show earlier ({0} more)", t.start)}</button>` : "";
+    if (before == null) { body.innerHTML = more + html || `<div class="sub">${L("No messages")}</div>`; body.scrollTop = body.scrollHeight; }
+    else { const old = body.scrollHeight; $("more")?.remove(); body.insertAdjacentHTML("afterbegin", more + html); body.scrollTop = body.scrollHeight - old; }
+    markHits(body, terms);
+    if (before == null && t.hit != null) {  // bring the first marked place of the hit message to the middle
+      const m = msgEl(t.hit), at = m && (m.querySelector("mark") || m);
+      if (at) at.scrollIntoView({block: "center"});
+    }
+    buildToc();
+  } catch (e) { if (before == null) delete body.dataset.loading; toast(e.message, true); }
+}
+
+async function post(path, s, confirmed, extra) {
+  try {
+    const r = await api(path, {id: s.id, confirm: !!confirmed, ...extra});
+    if (r.status === 409) { if (confirm(r.warning)) return post(path, s, true, extra); return; }
+    toast(r.message);
+    if (path.includes("adopt")) load();
+  } catch (e) { toast(e.message, true); }
+}
+
+// The token travels in a header, so the file is fetched and saved from a blob instead of opening a link.
+let exporting = false;
+async function exportSession(s, fmt) {
+  if (exporting) return;
+  exporting = true;
+  try {
+    const r = await fetch(`/api/session/${s.id}/export?format=${fmt}`, {headers: {"X-Token": TOKEN, "X-Lang": LANG}})
+      .catch(() => { throw new Error(L("Cannot reach the session-browser server: is it running?")); });
+    if (r.status === 403) throw new Error(L("The page is stale (server restarted): reload it, F5"));
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    const m = /filename\*=UTF-8''([^;]+)/.exec(r.headers.get("Content-Disposition") || "");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = m ? decodeURIComponent(m[1]) : s.id + "." + fmt;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast(L("Saved: {0}", a.download));
+  } catch (e) { toast(e.message, true); } finally { exporting = false; }
+}
+
+// the tab strip follows the body's view, whichever code path changed it
+function markTab() { for (const b of $("dtabs").children) { const on = b.dataset.act === $("dbody").dataset.view; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); } }
+new MutationObserver(markTab).observe($("dbody"), {attributes: true, attributeFilter: ["data-view"]});
+markTab();
+function closeExpMenu() { const m = $("expMenu"); if (m) m.classList.remove("open"); }
+document.addEventListener("click", e => { if (!e.target.closest("#expMenu")) closeExpMenu(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("expMenu") && $("expMenu").classList.contains("open")) { closeExpMenu(); e.stopPropagation(); } }, true);
+$("dtabs").onclick = e => {
+  const act = e.target.dataset.act, s = S.rows.find(r => r.id === S.sel);
+  if (!s) return;
+  if (act === "chat") showChat(s);
+  if (act === "info") showInfo(s);
+};
+// only what the user chose is remembered: a default nobody touched keeps following the Desktop account in use
+$("actions").onchange = e => {
+  if (e.target.id === "dAcc") S.picked.account = e.target.value;
+  if (e.target.id === "dDesk") S.picked.desk = e.target.checked;
+};
+$("actions").onclick = e => {
+  const mb = e.target.closest("[data-act=exportmenu]");
+  if (mb) return $("expMenu").classList.toggle("open");
+  closeExpMenu();
+  const dot = e.target.closest(".dot");
+  if (dot && S.sel) return setColor([S.sel], dot.dataset.col);
+  const act = e.target.dataset.act, s = S.rows.find(r => r.id === S.sel);
+  if (!act || !s) return;
+  if (act === "copy") navigator.clipboard.writeText(resumeCommand(s)).then(() => toast(L("Copied: {0}", resumeCommand(s))), () => toast(L("Clipboard unavailable"), true));
+  if (act === "term") post("/api/open-terminal", s);
+  if (act === "open-t3") post("/api/open-app", s, false, {target: "t3"});
+  if (act === "open-ag") post("/api/open-app", s, false, {target: "antigravity"});
+  if (act === "adopt") post("/api/desktop-adopt", s, false, $("dAcc") ? {account: $("dAcc").value} : {});
+  if (act === "hide" || act === "unhide") hideIds([s.id], act === "hide", !!($("dDesk") && $("dDesk").checked), true);
+  if (act === "export") exportSession(s, "md");
+  if (act === "export-html") exportSession(s, "html");
+  if (act === "chat") showChat(s);
+  if (act === "info") showInfo(s);
+  if (act === "full") toggleFull();
+};
+$("dbody").onclick = e => {
+  const cv = e.target.closest(".cpv");
+  if (cv) {
+    const done = () => { cv.classList.add("ok"); setTimeout(() => cv.classList.remove("ok"), 1200); toast(L("Copied: {0}", cv.dataset.cv.split("\n")[0].slice(0, 80))); };
+    const legacy = () => {  // execCommand fallback for contexts where the Clipboard API is refused
+      const ta = document.createElement("textarea");
+      ta.value = cv.dataset.cv; ta.style.cssText = "position:fixed;opacity:0";
+      document.body.appendChild(ta); ta.select();
+      let ok = false; try { ok = document.execCommand("copy"); } catch (_) {}
+      ta.remove();
+      ok ? done() : toast(L("Clipboard unavailable"), true);
+    };
+    (navigator.clipboard ? navigator.clipboard.writeText(cv.dataset.cv).then(done, legacy) : legacy());
+    return;
+  }
+  if (e.target.id === "more") showChat(S.rows.find(r => r.id === S.sel), +e.target.dataset.before);
+  if (e.target.classList.contains("cp")) {
+    const btn = e.target;
+    navigator.clipboard.writeText(btn.nextElementSibling.textContent).then(
+      () => { btn.textContent = L("Copied"); setTimeout(() => btn.textContent = L("Copy|button"), 1500); },
+      () => toast(L("Clipboard unavailable"), true));
+  }
+  const link = e.target.closest("a[data-file]");
+  if (link) {
+    e.preventDefault();
+    const path = link.dataset.file;
+    if (/^t3-thread:/i.test(path)) {  // a T3 Code thread: its session opens in this tab, not in another window
+      api("/api/thread-link", {path}).then(r => showSessionById(r.session), err => toast(err.message, true));
+    } else {
+      api("/api/open-file", {id: S.sel, path}).then(r => toast(r.message), err => toast(err.message, true));
+    }
+  }
+};
+// Keyboard: Tab reaches the list; ↑/↓ move between rows (and show them if the panel is open), Enter opens,
+// Space ticks, Delete hides/restores (with undo in the toast).
+function focusRow(tr) {
+  for (const r of $("rows").children) r.tabIndex = -1;
+  tr.tabIndex = 0; tr.focus();
+}
+$("rows").onkeydown = e => {
+  const tr = e.target;
+  if (tr.tagName !== "TR" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "Enter") { e.preventDefault(); openSession(tr.dataset.id); }
+  else if (e.key === " ") { e.preventDefault(); tr.querySelector('input[type="checkbox"]').click(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const next = e.key === "ArrowDown" ? tr.nextElementSibling : tr.previousElementSibling;
+    if (next) { focusRow(next); if (S.sel) openSession(next.dataset.id); }
+  } else if (e.key === "Delete") {
+    e.preventDefault();
+    const s = S.rows.find(r => r.id === tr.dataset.id);
+    const next = tr.nextElementSibling || tr.previousElementSibling;
+    if (s) { if (next) focusRow(next); hideIds([s.id], !s.hidden, false, true); }
+  }
+};
+$("rows").onclick = e => {
+  const cb = e.target.closest('input[type="checkbox"]');
+  if (cb) {  // tick a row; Shift+click ticks the whole range from the previous tick
+    const i = S.vis.indexOf(cb.dataset.id);
+    const range = e.shiftKey && S.last != null ? S.vis.slice(Math.min(S.last, i), Math.max(S.last, i) + 1) : [cb.dataset.id];
+    for (const id of range) cb.checked ? S.checked.add(id) : S.checked.delete(id);
+    S.last = i; return renderSelection();
+  }
+  if (e.target.closest("td.chk")) return;
+  const rx = e.target.closest(".rx");
+  if (rx) {  // one-click hide/restore in this list only; the toast offers to undo it
+    const id = rx.closest("tr").dataset.id, s = S.rows.find(r => r.id === id);
+    if (s) hideIds([id], !s.hidden, false, true);
+    return;
+  }
+  const tr = e.target.closest("tr"); if (tr && !getSelection().toString()) openSession(tr.dataset.id);
+};
+$("cols").onchange = e => {
+  if (e.target.id !== "selAll") return;
+  for (const id of S.vis) e.target.checked ? S.checked.add(id) : S.checked.delete(id);
+  renderSelection();
+};
+// `back`: what an earlier call said it changed; the undo button sends it, so that nothing else is touched (a record
+// archived in Desktop before stays archived)
+async function hideIds(ids, hide, desktop, undo, back) {
+  try {
+    const r = await api(hide ? "/api/hide" : "/api/unhide", back ? {ids: [], desktop, undo: back} : {ids, desktop});
+    const c = r.changed, some = c && (c.hidden.length || c.records.length);
+    toast(r.message, false, undo && some && [hide ? L("Restore") : L("Hide"), () => hideIds(ids, !hide, desktop, true, c)]);
+    for (const id of ids) S.checked.delete(id);
+    load();
+  } catch (e) { toast(e.message, true); }
+}
+$("bHide").onclick = () => hideIds([...S.checked], true, $("bDesk").checked, true);
+$("bShow").onclick = () => hideIds([...S.checked], false, $("bDesk").checked, true);
+// several ticked sessions into one Desktop account; the server asks once for the whole batch (409) and writes nothing before
+async function adoptMany(ids, confirmed) {
+  try {
+    const sel = $("bAcc");
+    const r = await api("/api/desktop-adopt-many", {ids, confirm: !!confirmed, account: sel && !sel.hidden ? sel.value : undefined});
+    if (r.status === 409) { if (confirm(r.warning)) return adoptMany(ids, true); return; }
+    toast(r.message);
+    for (const id of ids) S.checked.delete(id);
+    load();
+  } catch (e) { toast(e.message, true); }
+}
+$("bAdopt").onclick = () => adoptMany([...S.checked], false);
+$("bClear").onclick = () => { S.checked.clear(); renderSelection(); };
+$("cols").onclick = e => {
+  const k = e.target.dataset.k; if (!k || k === "sel") return;
+  S.sort = {key: k, dir: S.sort.key === k ? -S.sort.dir : (["last_ms", "n_user", "ctx_tokens"].includes(k) ? -1 : 1)};
+  render();
+};
+for (const id of [...FILTERS, "fEmpty", "fArch"]) $(id).onchange = render;
+$("q").oninput = () => { clearTimeout(runSearch.timer); runSearch.timer = setTimeout(runSearch, $("fFull").checked ? 450 : 180); };
+$("fFull").onchange = runSearch;
+$("refresh").onclick = async () => { await load(); if (goalsOn()) loadGoals(); };  // goals show session titles: sessions first
+for (const id of FILTERS) {  // a ✕ on each filter that clears just it
+  const sel = $(id), wrap = document.createElement("span"), x = document.createElement("button");
+  wrap.className = "fw"; x.className = "fx"; x.textContent = "✕"; x.hidden = true; x.title = N("Reset this filter");  // translateStatic() translates it with the markup
+  x.onclick = e => { e.stopPropagation(); sel.value = id === "fPeriod" ? "0" : ""; render(); };
+  sel.replaceWith(wrap); wrap.append(sel, x);
+}
+$("reset").onclick = () => {
+  for (const id of FILTERS) $(id).value = id === "fPeriod" ? "0" : "";
+  $("fEmpty").checked = false; $("fArch").checked = false; S.colorF = null; clearDirs();
+  clearTimeout(runSearch.timer); $("q").value = ""; S.searchSeq++; S.found = null; S.snip = {}; S.words = [];  // the search is a filter too
+  render();
+};
+$("close").onclick = closeDrawer;
+$("fullbtn").onclick = toggleFull;
+document.onkeydown = e => {
+  if (e.key === "Escape" && S.sel) {
+    const id = S.sel; closeDrawer();
+    const tr = $("rows").querySelector(`tr[data-id="${id}"]`); if (tr && !goalsOn()) focusRow(tr);  // keyboard users land back on the row
+  } else if (e.key === "Escape" && goalsOn() && $("gpanel").classList.contains("open") && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) closeGoal();
+  if ((e.key === "f" || e.code === "KeyF") && !e.ctrlKey && !e.metaKey && !e.altKey && S.sel &&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) toggleFull();
+};
+function setFullIcon() {
+  const b = $("fullbtn"); if (!b) return;
+  const full = $("drawer").classList.contains("full");
+  const p = full ? "M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" : "M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4";
+  b.title = full ? L("Exit fullscreen (F)") : L("Fullscreen (F)");
+  b.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="${p}"/></svg>`;
+}
+function toggleFull() { $("drawer").classList.toggle("full"); setFullIcon(); applyLayout(); }
+window.onresize = applyLayout;
+$("emptyReset").onclick = () => $("reset").click();
+
+// ---- “Goals”: goal tree, node panel, inbox, editing. Every number (%, contribution) comes from /api/goals, which
+// computes it with goals/progress.py; the page only lays it out. Every change is one POST /api/goals action whose
+// answer carries the new state. The page's own texts go through L(); the user's text (titles, summaries, criteria,
+// descriptions) is only escaped.
+const G = {data: null, side: "", rej: false, sel: null, newNode: false, closed: new Set(), view: "tree", feedN: new Map(), graphLeft: null};
+try {
+  const v = JSON.parse(localStorage.getItem("sbGoals") || "{}");
+  G.side = ["work", "personal"].includes(v.side) ? v.side : ""; G.rej = !!v.rej; G.closed = new Set(v.closed || []); G.view = ["inbox", "graph"].includes(v.view) ? v.view : "tree";
+} catch (e) {}
+const saveGoalsUi = () => { try { localStorage.setItem("sbGoals", JSON.stringify({side: G.side, rej: G.rej, closed: [...G.closed], view: G.view})); } catch (e) {} };
+function goalsOn() { return document.body.classList.contains("g"); }
+const gN = id => G.data.nodes[id];
+const gTitle = id => gN(id) ? gN(id).title : id;
+const gUps = id => G.data.edges.filter(e => e.child === id);
+const gDowns = id => G.data.edges.filter(e => e.parent === id);
+const gSideOk = id => !G.side || gN(id).side === G.side || gN(id).side === "shared";
+const gVisible = id => gSideOk(id) && (G.rej || gN(id).status !== "rejected");
+const gOrder = ids => ids.sort((a, b) => { const A = gN(a), B = gN(b); return (A.kind !== "area") - (B.kind !== "area") || (A.status === "done") - (B.status === "done") || A.title.localeCompare(B.title); });
+const sideL = s => ({work: L("work"), personal: L("personal"), shared: L("shared")})[s] || esc(s);
+const kindL = k => ({project: L("project"), area: L("area")})[k] || esc(k);
+const statusL = s => ({active: L("active"), done: L("done"), paused: L("paused"), proposed: L("proposed"), rejected: L("rejected")})[s] || esc(s);
+const lstatusL = s => ({proposed: L("proposed|link"), accepted: L("accepted"), rejected: L("rejected|link")})[s] || esc(s);
+const opts = (pairs, cur) => pairs.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`).join("");
+function nodeOptions(keep, cur) {
+  return Object.keys(G.data.nodes).filter(keep).sort((a, b) => gTitle(a).localeCompare(gTitle(b)))
+    .map(id => `<option class="gu" value="${esc(id)}"${id === cur ? " selected" : ""}>${esc(gTitle(id))}${gN(id).status === "proposed" ? " (?)" : ""}</option>`).join("");
+}
+function badges(n) {
+  return `<span class="tag gs-${esc(n.side)}">${sideL(n.side)}</span><span class="tag mut">${kindL(n.kind)}</span>` +
+    (n.status !== "active" ? `<span class="tag st-${esc(n.status)}">${statusL(n.status)}</span>` : "");
+}
+function gMeasure(id) {  // % bar and its marks for a project, contribution counters for every node
+  const n = gN(id), p = G.data.progress[id], c = G.data.contrib[id], out = [];
+  if (n.kind === "project" && p) {
+    if (p.pct == null) out.push(`<span class="gpct sub" title="${L("nothing to measure: no criteria, estimates or measured children")}">?%</span>`);
+    else out.push(`<span class="pb${p.estimated ? " est" : ""}"><i style="width:${Math.max(0, Math.min(100, p.pct))}%"></i></span><span class="gpct">${Math.round(p.pct)}%</span>`);
+    if (p.estimated) out.push(`<span class="gm" title="${L("the percentage comes from a session's estimate, not from criteria")}">~${L("estimate")}</span>`);
+    if (p.partial) out.push(`<span class="gm">${L("not all children measured")}</span>`);
+    if (p.unassigned > 0) out.push(`<span class="gm" title="${L("the share of the parent no child or own criterion covers")}">${L("unassigned")} ${Math.round(p.unassigned * 100)}%</span>`);
+  }
+  if (c && c.sessions) {
+    const bits = [c.sessions === 1 ? L("{0} session", c.sessions) : L("{0} sessions", c.sessions)];
+    if (c.active_ms) bits.push(`${(c.active_ms / 3.6e6).toFixed(1)} ${L("h")}`);
+    if (c.out_tokens) bits.push(`${tokens(c.out_tokens)} ${L("tok")}`);
+    if (c.last_ms) bits.push(`${L("last")} ${day(c.last_ms)}`);
+    out.push(`<span class="gc">${bits.join(" · ")}</span>`);
+  }
+  if (c && c.done_projects) out.push(`<span class="gc">${L("projects done")}: ${c.done_projects}</span>`);
+  return `<span class="gms">${out.join("")}</span>`;
+}
+
+async function loadGoals() {
+  try { G.data = await api("/api/goals"); renderGoals(); } catch (e) { toast(e.message, true); }
+}
+async function goalAct(body, quiet) {
+  try {
+    const r = await api("/api/goals", body);
+    G.data = r.goals; renderGoals();
+    if (!quiet) toast(r.message);
+    return r;
+  } catch (e) { toast(e.message, true); return null; }
+}
+function setTab(t) {
+  saveGraphScroll();
+  document.body.classList.toggle("g", t === "g");
+  const wrap = $("ggraph").querySelector(".ggwrap");  // shown again with its scroll at 0: put it back before anyone reads it
+  if (wrap && G.graphLeft != null) wrap.scrollLeft = G.graphLeft;
+  for (const b of $("tabs").children) { b.classList.toggle("on", b.dataset.tab === t); b.setAttribute("aria-selected", b.dataset.tab === t); }
+  try { localStorage.setItem("sbTab", t); } catch (e) {}
+  if (t === "g") loadGoals();
+  applyLayout();
+}
+function selectGoal(id) {
+  G.sel = id; G.newNode = false; renderGoals(); $("gpbody").scrollTop = 0;
+}
+function closeGoal() {
+  const id = G.sel; G.sel = null; G.newNode = false; renderGoals();
+  if (G.view === "graph") return focusGraphNode(id);
+  const row = id && $("gtree").querySelector(`.gn[data-n="${CSS.escape(id)}"]`); if (row) row.focus();
+}
+function openFromGoal(sid) {
+  if (!S.rows.some(r => r.id === sid)) return toast(L("This session is not in the list: refresh, or it was deleted"), true);
+  openSession(sid);
+}
+function inboxCount() {
+  if (!G.data) return 0;
+  return G.data.inbox.nodes.filter(gSideOk).length + G.data.inbox.sessions.reduce((a, s) => a + s.links.filter(l => gSideOk(l.node_id)).length, 0);
+}
+function renderGoals() {
+  if (!G.data) return;
+  const n = inboxCount();
+  $("gInboxN").textContent = n || "";
+  if (!goalsOn()) return;
+  $("gSide").value = G.side; $("gRej").checked = G.rej;
+  saveGraphScroll();
+  $("goals").dataset.v = G.view; $("gViewN").textContent = n || "";
+  for (const b of $("gview").children) { b.classList.toggle("on", b.dataset.v === G.view); b.setAttribute("aria-selected", b.dataset.v === G.view); }
+  if (G.sel && !gN(G.sel)) G.sel = null;
+  renderInbox(n); renderTree(); if (G.view === "graph") renderGraph(); renderPanel(); applyLayout();
+}
+
+// “Graph”: the layout comes from the <dag-layout> block, the numbers from /api/goals (the same as gMeasure)
+const GG = {w: 188, h: 64, gx: 26, gy: 46, pad: 12, per: 24};
+// SVG text does not wrap or clip: a line longer than its room (estimated per character, no DOM measuring) is squeezed
+const fit = (text, room, px) => text.length * px > room ? ` textLength="${room}" lengthAdjust="spacingAndGlyphs"` : "";
+function renderGraph() {
+  const ids = Object.keys(G.data.nodes).filter(gVisible);
+  if (!ids.length) { $("ggraph").innerHTML = `<div class="gempty">${L("No goals: add a node with “+ Node” or run goals backfill")}</div>`; return; }
+  const names = {};
+  for (const id of ids) names[id] = gN(id).title;
+  const lay = dagLayout(ids, G.data.edges, {...GG, names});
+  const edges = lay.edges.map(e => {
+    const on = G.sel && (e.child === G.sel || e.parent === G.sel) ? " on" : "";
+    return `<path class="gge${on}" d="${e.d}"/>` + (e.weight != null ? `<text class="ggw" x="${e.lx}" y="${e.ly + 4}">${esc(e.weight)}</text>` : "");
+  });
+  const nodes = lay.order.flat().map(id => {
+    const n = gN(id), p = G.data.progress[id], c = G.data.contrib[id], at = lay.nodes[id];
+    const lines = dagWrap(n.title, GG.per, 2);
+    let m = "", mx = 12;
+    if (n.kind === "project" && p) {
+      if (p.pct == null) { m += `<text class="ggm" x="${mx}" y="${GG.h - 10}">?%</text>`; mx += 26; }
+      else {
+        const pct = Math.max(0, Math.min(100, p.pct));
+        m += `<rect class="ggp" x="${mx}" y="${GG.h - 17}" width="48" height="6" rx="3"/><rect class="ggpf${p.estimated ? " est" : ""}" x="${mx}" y="${GG.h - 17}" width="${pct * 0.48}" height="6" rx="3"/>` +
+          `<text class="ggm" x="${mx + 53}" y="${GG.h - 10}">${Math.round(p.pct)}%${p.estimated ? "~" : ""}</text>`;
+        mx += 90;
+      }
+    }
+    const bits = [];
+    if (c && c.sessions) bits.push(L("{0} sess.", c.sessions));
+    if (c && c.active_ms) bits.push(`${(c.active_ms / 3.6e6).toFixed(1)} ${L("h")}`);
+    if (bits.length) m += `<text class="ggm" x="${mx}" y="${GG.h - 10}"${fit(bits.join(" · "), GG.w - mx - 8, 6.3)}>${bits.join(" · ")}</text>`;
+    const tip = [n.title, `${sideL(n.side)} · ${kindL(n.kind)} · ${statusL(n.status)}`].join("\n");
+    return `<g class="ggn gu st-${esc(n.status)} gs-${esc(n.side)}${G.sel === id ? " on" : ""}" data-n="${esc(id)}" transform="translate(${at.x},${at.y})" tabindex="0" role="button" aria-label="${esc(n.title)}">` +
+      `<title>${esc(tip)}</title><rect class="ggf" x="-5" y="-5" width="${GG.w + 10}" height="${GG.h + 10}" rx="10"/>` +
+      `<rect class="ggb" width="${GG.w}" height="${GG.h}" rx="7"/><rect class="ggs" x="1" y="6" width="4" height="${GG.h - 12}" rx="2"/>` +
+      lines.map((t, i) => `<text class="ggt" x="12" y="${18 + i * 16}"${fit(t, GG.w - 20, 7.4)}>${esc(t)}</text>`).join("") + m + `</g>`;
+  });
+  $("ggraph").innerHTML = `<div class="ggwrap"><svg width="${lay.width}" height="${lay.height}" viewBox="0 0 ${lay.width} ${lay.height}" role="group" aria-label="${L("Goal graph")}">` +
+    edges.join("") + nodes.join("") + `</svg></div>`;
+  // a redraw (any action, another view and back) keeps the sideways scroll; the first one starts in the middle
+  const wrap = $("ggraph").firstChild;
+  wrap.scrollLeft = G.graphLeft != null ? G.graphLeft : (wrap.scrollWidth - wrap.clientWidth) / 2;
+}
+function saveGraphScroll() {
+  // read while the box is still shown: a hidden one (another view, the sessions tab) reads 0, and a redraw starts at 0.
+  // Called before anything hides or redraws it; scroll events do not fire in a background pane, so they are not used.
+  const wrap = $("ggraph").querySelector(".ggwrap");
+  if (wrap && wrap.clientWidth) G.graphLeft = wrap.scrollLeft;
+}
+const focusGraphNode = id => { const g = id && $("ggraph").querySelector(`.ggn[data-n="${CSS.escape(id)}"]`); if (g) g.focus({preventScroll: true}); };
+
+function renderTree() {
+  const ids = Object.keys(G.data.nodes).filter(gVisible), vis = new Set(ids);
+  const pend = Object.create(null);  // node ids may be `constructor`
+  for (const s of G.data.inbox.sessions) for (const l of s.links) pend[l.node_id] = (pend[l.node_id] || 0) + 1;
+  const out = [], printed = new Set();
+  const row = (id, depth, others, nkids, seen) => {
+    const n = gN(id), cls = `gn st-${esc(n.status)}${G.sel === id ? " on" : ""}${seen ? " seen" : ""}`;
+    const head = `<div class="${cls}" data-n="${esc(id)}" tabindex="0" role="treeitem" style="--d:${depth}"${nkids && !seen ? ` aria-expanded="${!G.closed.has(id)}"` : ""}>`;
+    const tog = nkids && !seen ? `<button class="gt" data-t="${esc(id)}" tabindex="-1" title="${L("collapse / expand")}">${G.closed.has(id) ? "▸" : "▾"}</button>` : `<span class="gt"></span>`;
+    if (seen) return head + tog + `<span class="gtl gu">${esc(n.title)}</span><span class="sub">↗ ${L("see above")}</span></div>`;
+    const also = others.length ? `<span class="sub">↗ ${L("also in")}: <span class="gu">${others.map(p => esc(gTitle(p))).join(", ")}</span></span>` : "";
+    const inb = pend[id] ? `<span class="tag warn" title="${L("proposed links in the inbox")}">+${pend[id]}</span>` : "";
+    return head + tog + `<span class="gtl gu">${esc(n.title)}</span>${badges(n)}${inb}${gMeasure(id)}${also}</div>`;
+  };
+  const walk = (id, depth, via) => {
+    const kids = gOrder(gDowns(id).map(e => e.child).filter(c => vis.has(c)));
+    if (printed.has(id)) { out.push(row(id, depth, [], kids.length, true)); return; }
+    printed.add(id);
+    out.push(row(id, depth, gUps(id).map(e => e.parent).filter(p => vis.has(p) && p !== via), kids.length, false));
+    if (!G.closed.has(id)) for (const k of kids) walk(k, depth + 1, id);
+  };
+  for (const r of gOrder(ids.filter(id => !gUps(id).some(e => vis.has(e.parent))))) walk(r, 0, null);
+  $("gtree").innerHTML = out.join("") || `<div class="gempty">${L("No goals: add a node with “+ Node” or run goals backfill")}</div>`;
+}
+
+function linkMoveOptions(l) {  // nodes of the session's side (and shared); the server checks the side again
+  return nodeOptions(id => id !== l.node_id && gN(id).status !== "rejected" && (!l.side || gN(id).side === l.side || gN(id).side === "shared"));
+}
+// a summary is a session's own words, unless the server says it is one of the program's texts (a key)
+const summaryHtml = l => esc(l.own_summary ? L(l.summary) : l.summary);
+function linkHtml(l, where) {  // where: "node" (in its node's panel, names the session) or "inbox" (names the node)
+  const n = gN(l.node_id);
+  const head = where === "node"
+    ? `<a class="gs gu" data-s="${esc(l.session_id)}" title="${L("open the conversation")}">${esc(l.title || l.session_id.slice(0, 8))}</a> <span class="sub">${whenWd(l.last_ms)}</span>${l.known ? "" : ` <span class="tag mut">${L("not in the list")}</span>`}`
+    : `<a class="go gu" data-go="${esc(l.node_id)}">${esc(n.title)}</a>${n.status !== "active" ? ` <span class="tag st-${esc(n.status)}">${statusL(n.status)}</span>` : ""}`;
+  const meta = [`<span class="tag ${l.status === "accepted" ? "ok" : l.status === "rejected" ? "mut" : "warn"}">${lstatusL(l.status)}</span>`];
+  if (l.role === "also") meta.push(`<span class="sub">${L("side link")}</span>`);
+  if (l.confidence != null && l.source === "classifier") meta.push(`<span class="sub">${L("confidence")} ${esc(l.confidence)}</span>`);
+  if (l.source && l.source !== "classifier") meta.push(`<span class="sub">${esc(l.source)}</span>`);
+  const crit = l.criteria_done || [];
+  const open = n.criteria.filter(c => crit.includes(c.text) && !c.done).length;
+  const critHtml = crit.length ? `<div class="sub">${L("closed criteria")}: <span class="gu">${crit.map(esc).join("; ")}</span></div>` : "";
+  const acts = [];
+  if (l.status !== "accepted") acts.push(`<button class="primary" data-a="l-acc">${L("Accept")}</button>`);
+  if (l.status !== "rejected") acts.push(`<button data-a="l-rej">${L("Reject")}</button>`);
+  if (open && l.status !== "rejected") acts.push(`<button data-a="l-crit" title="${L("tick the node's criteria the session closed")}">${L("Tick criteria")} (${open})</button>`);
+  acts.push(`<select class="gmv" aria-label="${L("move to node")}"><option value="">${L("move to…")}</option>${linkMoveOptions(l)}</select><button data-a="l-mv">${L("Move")}</button>`);
+  return `<div class="gl ls-${esc(l.status)}" data-s="${esc(l.session_id)}" data-node="${esc(l.node_id)}"><div class="ge">${head} ${meta.join(" ")}</div>` +
+    (l.summary ? `<div class="gsum gu">${summaryHtml(l)}</div>` : "") + critHtml + `<div class="gacts">${acts.join("")}</div></div>`;
+}
+function renderInbox(total) {
+  const nodes = G.data.inbox.nodes.filter(gSideOk);
+  const sessions = G.data.inbox.sessions.map(s => ({...s, links: s.links.filter(l => gSideOk(l.node_id))})).filter(s => s.links.length);
+  let h = total ? "" : `<div class="gempty">${L("No proposals")}</div>`;
+  if (nodes.length) h += `<h3>${L("New nodes")} (${nodes.length})</h3>`;
+  {
+    for (const id of nodes) {
+      const n = gN(id), ups = gUps(id).map(e => gTitle(e.parent));
+      h += `<div class="gl" data-node="${esc(id)}"><div class="ge"><span class="sub">${L("new node")}:</span><a class="go gu" data-go="${esc(id)}">${esc(n.title)}</a>${badges(n)}</div>` +
+        (ups.length ? `<div class="sub">${L("under")}: <span class="gu">${ups.map(esc).join(", ")}</span></div>` : "") +
+        (n.description ? `<div class="gsum gu">${esc(n.description)}</div>` : "") +
+        (n.criteria.length ? `<ul class="gu">${n.criteria.map(c => `<li>${esc(c.text)}</li>`).join("")}</ul>` : "") +
+        `<div class="gacts"><button class="primary" data-a="n-acc" data-node="${esc(id)}">${L("Accept node")}</button><button data-a="n-rej" data-node="${esc(id)}">${L("Reject")}</button>` +
+        `<select class="gmg" aria-label="${L("merge into node")}"><option value="">${L("merge into…")}</option>${nodeOptions(x => x !== id && gN(x).side === n.side && gN(x).status !== "rejected")}</select><button data-a="n-merge" data-node="${esc(id)}">${L("Merge")}</button></div></div>`;
+    }
+    if (sessions.length) h += `<h3>${L("Session links")} (${sessions.length})</h3>`;
+    for (const s of sessions) {
+      h += `<div class="ibs" data-s="${esc(s.session_id)}"><div class="ibh"><a class="gs gu" data-s="${esc(s.session_id)}" title="${L("open the conversation")}">${esc(s.title || s.session_id.slice(0, 8))}</a><span class="sub">${whenWd(s.last_ms)}</span>` +
+        (s.cwd ? `<span class="sub path gu" title="${esc(s.cwd)}">${esc(s.cwd)}</span>` : "") +
+        (s.links.length > 1 ? `<button data-a="s-acc">${L("Accept all")} (${s.links.length})</button>` : "") + `</div>` +
+        s.links.map(l => linkHtml(l, "inbox")).join("") + `</div>`;
+    }
+  }
+  $("inbox").innerHTML = h;
+}
+
+function edgeRow(e, other) {
+  return `<div class="ge"><a class="go gu" data-go="${esc(other)}">${esc(gTitle(other))}</a>${badges(gN(other))}` +
+    `<label class="sub">${L("weight")} <input class="gw" type="number" min="0" max="1" step="0.05" data-c="${esc(e.child)}" data-p="${esc(e.parent)}" value="${e.weight ?? ""}" placeholder="${L("auto")}" title="${L("the share of the parent the child covers (0..1); empty: an equal part of the rest")}"></label>` +
+    `<button data-a="e-rm" data-c="${esc(e.child)}" data-p="${esc(e.parent)}" title="${L("remove the link")}">✕</button></div>`;
+}
+function renderPanel() {
+  const p = $("gpanel");
+  if (!G.newNode && !G.sel) { p.classList.remove("open"); return; }
+  p.classList.add("open");
+  if (G.newNode) return renderNewForm();
+  const id = G.sel, n = gN(id);
+  $("gptitle").textContent = n.title;
+  $("gpmeta").innerHTML = badges(n) + gMeasure(id);
+  const sideOk = x => n.side === "shared" ? gN(x).side === "shared" : gN(x).side === n.side || gN(x).side === "shared";
+  let h = "";
+  if (n.status === "proposed") h += `<div class="gacts" style="margin-top:10px"><button class="primary" data-a="n-acc" data-node="${esc(id)}">${L("Accept node")}</button><button data-a="n-rej" data-node="${esc(id)}">${L("Reject node")}</button></div>`;
+  h += `<h3>${L("Description")}</h3>` + (n.description ? `<div class="gdesc gu">${esc(n.description)}</div>` : `<div class="sub">${L("none")}</div>`);
+  h += `<h3>${L("Done criteria")}</h3>` + n.criteria.map((c, i) => `<label class="gcr"><input type="checkbox" data-ci="${i}"${c.done ? " checked" : ""}><span class="gu">${esc(c.text)}</span></label>`).join("") +
+    `<div class="ge"><input type="text" id="gpCrit" placeholder="${L("new criterion")}"><button data-a="crit-add">${L("Add")}</button></div>`;
+  h += `<h3>${L("Parents")}</h3>` + gUps(id).map(e => edgeRow(e, e.parent)).join("") +
+    `<div class="ge"><select id="gpPar"><option value="">${L("hang under…")}</option>${nodeOptions(x => x !== id && !gUps(id).some(e => e.parent === x) && gN(x).status !== "rejected" && (gN(x).side === "shared" || gN(x).side === n.side))}</select>` +
+    `<input id="gpParW" class="gw" type="number" min="0" max="1" step="0.05" placeholder="${L("weight")}" title="${L("empty: an equal part of the rest")}"><button data-a="par-add">${L("Add")}</button></div>`;
+  h += `<h3>${L("Children")}</h3>` + gDowns(id).map(e => edgeRow(e, e.child)).join("") +
+    `<div class="ge"><select id="gpKid"><option value="">${L("hang a node here…")}</option>${nodeOptions(x => x !== id && !gDowns(id).some(e => e.child === x) && gN(x).status !== "rejected" && sideOk(x))}</select><button data-a="kid-add">${L("Add")}</button></div>` +
+    `<div class="ge"><input type="text" id="gpKidT" placeholder="${L("new child node")}"><select id="gpKidK">${opts([["project", kindL("project")], ["area", kindL("area")]], "project")}</select>` +
+    (n.side === "shared" ? `<select id="gpKidS">${opts([["shared", sideL("shared")], ["work", sideL("work")], ["personal", sideL("personal")]], G.side || "shared")}</select>` : "") +
+    `<button data-a="kid-new">${L("Create")}</button></div>`;
+  const links = G.data.links.filter(l => l.node_id === id).sort((a, b) => (b.last_ms || 0) - (a.last_ms || 0));
+  h += `<h3>${L("Sessions")} (${links.length})</h3>` + (links.map(l => linkHtml(l, "node")).join("") || `<div class="sub">${L("no linked sessions")}</div>`);
+  h += feedHtml(id);
+  h += `<h3>${L("Edit")}</h3><div class="gform">` +
+    `<label for="geTitle">${L("Title")}</label><input type="text" id="geTitle" value="${esc(n.title)}">` +
+    `<label for="geDesc">${L("Description")}</label><textarea id="geDesc" class="gu">\n${esc(n.description || "")}</textarea>` +  // the parser drops the first new line: it must be ours
+    `<label for="geKind">${L("Kind")}</label><select id="geKind">${opts([["project", kindL("project")], ["area", kindL("area")]], n.kind)}</select>` +
+    `<label for="geStatus">${L("Status")}</label><select id="geStatus">${opts(["active", "done", "paused", "proposed", "rejected"].map(s => [s, statusL(s)]), n.status)}</select>` +
+    `<label for="geSide">${L("Side")}</label><select id="geSide">${opts(["work", "personal", "shared"].map(s => [s, sideL(s)]), n.side)}</select>` +
+    `<span></span><div><button class="primary" data-a="n-save">${L("Save")}</button></div>` +
+    `<label>${L("Merge into")}</label><div class="ge"><select class="gmg"><option value="">${L("pick a node…")}</option>${nodeOptions(x => x !== id && gN(x).side === n.side && gN(x).status !== "rejected")}</select><button data-a="n-merge" data-node="${esc(id)}">${L("Merge")}</button></div>` +
+    `<span></span><div><button class="danger" data-a="n-del">${L("Delete node")}</button></div></div>`;
+  // a redraw of the same node (after any action, or Refresh) keeps what is typed and not yet saved
+  const typed = p.dataset.node === id ? KEEP_FIELDS.map(f => [f, $(f) && $(f).value !== $(f).defaultValue ? $(f).value : null]) : [];
+  $("gpbody").innerHTML = h;
+  p.dataset.node = id;
+  // what the form was drawn from: “Save” sends the fields that differ from it
+  G.form = {title: n.title, description: (n.description || "").replace(/\r\n?/g, "\n"), kind: n.kind, status: n.status, side: n.side};
+  for (const [f, v] of typed) if (v !== null && $(f)) $(f).value = v;
+}
+const FEED_STEP = 30;
+function feedHtml(id) {  // the order and which links count come from progress.feed (the same rule as the counters)
+  const byPair = {};
+  for (const l of G.data.links) byPair[l.session_id + "\n" + l.node_id] = l;
+  const every = ((G.data.feed || {})[id] || []).map(([s, nd]) => byPair[s + "\n" + nd]).filter(l => l && gN(l.node_id));
+  const all = every.filter(l => gSideOk(l.node_id)), other = every.length - all.length;
+  const shown = G.feedN.get(id) || FEED_STEP;
+  // l.last_ms: the session's last activity from the session list (the record's own is from when it was written)
+  const item = l => `<div class="gf"><div class="ge"><a class="gs gu" tabindex="0" data-s="${esc(l.session_id)}" title="${L("open the conversation")}">${esc(l.title || l.session_id.slice(0, 8))}</a>` +
+    `<span class="sub">${whenWd(l.last_ms)}</span>` +
+    (l.node_id !== id ? `<span class="sub">→ <a class="go gu" tabindex="0" data-go="${esc(l.node_id)}">${esc(gTitle(l.node_id))}</a></span>` : "") + `</div>` +
+    (l.summary ? `<div class="gsum gu">${summaryHtml(l)}</div>` : "") + `</div>`;
+  return `<h3>${L("Contribution feed")}</h3>` +
+    (all.slice(0, shown).map(item).join("") || `<div class="sub">${L("no accepted contributions yet")}</div>`) +
+    (all.length > shown ? `<div class="gacts"><button data-a="feed-more">${L("show more")} (${all.length - shown})</button></div>` : "") +
+    (other ? `<div class="sub">${L("{0} more in nodes of the other side, hidden by the filter (the node's counters include them)", other)}</div>` : "");
+}
+const KEEP_FIELDS = ["geTitle", "geDesc", "gpCrit", "gpKidT", "gpParW"];
+function renderNewForm() {
+  $("gptitle").textContent = L("New node"); $("gpmeta").innerHTML = "";
+  if ($("gnTitle")) return;  // keep what is being typed when the tree redraws
+  $("gpbody").innerHTML = `<div class="gform" style="margin-top:12px">` +
+    `<label for="gnTitle">${L("Title")}</label><input type="text" id="gnTitle">` +
+    `<label for="gnSide">${L("Side")}</label><select id="gnSide">${opts(["work", "personal", "shared"].map(s => [s, sideL(s)]), G.side || "work")}</select>` +
+    `<label for="gnKind">${L("Kind")}</label><select id="gnKind">${opts([["project", kindL("project")], ["area", kindL("area")]], "project")}</select>` +
+    `<label for="gnPar">${L("Parent")}</label><select id="gnPar"><option value="">${L("— none —")}</option>${nodeOptions(x => gN(x).status !== "rejected")}</select>` +
+    `<label for="gnW">${L("Weight")}</label><input id="gnW" class="gw" type="number" min="0" max="1" step="0.05" placeholder="${L("auto")}">` +
+    `<label for="gnDesc">${L("Description")}</label><textarea id="gnDesc"></textarea>` +
+    `<label for="gnCrit">${L("Criteria")}</label><textarea id="gnCrit" placeholder="${L("one per line")}"></textarea>` +
+    `<span></span><div><button class="primary" data-a="new-save">${L("Create")}</button></div></div>`;
+  $("gnTitle").focus();
+}
+function weightOf(input) {
+  // a number field returns "" for text it cannot parse: that must not quietly become "auto"
+  if (input.validity && input.validity.badInput) throw new Error(L("the weight is a number from 0 to 1"));
+  const v = input.value.trim().replace(",", ".");
+  if (v === "") return null;
+  const x = Number(v);
+  if (!Number.isFinite(x)) throw new Error(L("the weight is a number from 0 to 1"));
+  return x;
+}
+async function goalButton(b) {
+  const a = b.dataset.a, box = b.closest(".gl"), sid = box && box.dataset.s, ln = box && box.dataset.node, nid = b.dataset.node || G.sel;
+  const scope = box || $("gpbody");
+  switch (a) {
+    case "l-acc": case "l-rej":
+      return goalAct({action: "link_status", session_id: sid, node_id: ln, status: a === "l-acc" ? "accepted" : "rejected"});
+    case "l-crit": return goalAct({action: "link_criteria", session_id: sid, node_id: ln});
+    case "feed-more": {
+      const was = G.feedN.get(G.sel) || FEED_STEP;
+      G.feedN.set(G.sel, was + FEED_STEP);
+      renderPanel();  // keyboard focus goes on: to the first new entry's session
+      const next = $("gpbody").querySelectorAll(".gf a.gs")[was];
+      if (next) next.focus();
+      return;
+    }
+    case "l-mv": {
+      const to = box.querySelector(".gmv").value;
+      if (!to) return toast(L("Pick the node to move to"), true);
+      return goalAct({action: "link_move", session_id: sid, node_id: ln, to});
+    }
+    case "s-acc": {
+      const s = b.closest(".ibs").dataset.s, grp = G.data.inbox.sessions.find(x => x.session_id === s);
+      let done = 0;
+      for (const l of grp ? grp.links.filter(l => gSideOk(l.node_id)) : []) {
+        if (!await goalAct({action: "link_status", session_id: s, node_id: l.node_id, status: "accepted"}, true)) return;  // its error toast stays
+        done++;
+      }
+      return toast(L("Links accepted: {0}", done));
+    }
+    case "n-acc": case "n-rej":
+      return goalAct({action: "node_status", node_id: nid, status: a === "n-acc" ? "active" : "rejected"});
+    case "n-merge": {
+      const into = scope.querySelector(".gmg").value;
+      if (!into) return toast(L("Pick the node to merge into"), true);
+      const A = gTitle(nid), B = gTitle(into);
+      // a proposed node counts in no parent: merging a confirmed node into one hides its sessions from the parents
+      const warn = gN(into).status === "proposed" && gN(nid).status !== "proposed"
+        ? L("\n\n“{0}” is not accepted yet: until it is, these sessions count in no parent.", B) : "";
+      if (!confirm(L("Merge “{0}” into “{1}”?\n“{0}” disappears; its parents, children, criteria and sessions move to “{1}”.", A, B) + warn)) return;
+      const r = await goalAct({action: "merge", node_id: nid, into});
+      if (r && G.sel === nid) selectGoal(into);
+      return;
+    }
+    case "n-del": {
+      if (!confirm(L("Delete node “{0}”?\nIts links to other nodes go away and its session links become rejected. A copy of the graph stays in backups.", gTitle(nid)))) return;
+      const r = await goalAct({action: "node_delete", node_id: nid});
+      if (r) { G.sel = null; renderGoals(); }
+      return;
+    }
+    case "n-save": {
+      // only what was changed here: a tab left open would write back what was since changed elsewhere (a status)
+      const now = {title: $("geTitle").value, description: $("geDesc").value, kind: $("geKind").value, status: $("geStatus").value, side: $("geSide").value};
+      const changed = Object.entries(now).filter(([k, v]) => v !== G.form[k]);
+      if (!changed.length) return toast(L("Nothing changed"));
+      return goalAct({action: "node_update", node_id: nid, ...Object.fromEntries(changed)});
+    }
+    case "crit-add": {
+      const text = $("gpCrit").value.trim();
+      if (!text) return $("gpCrit").focus();
+      if (await goalAct({action: "criterion_add", node_id: nid, text})) $("gpCrit").value = "";  // done: not kept as typed
+      return;
+    }
+    case "e-rm": return goalAct({action: "edge_remove", child: b.dataset.c, parent: b.dataset.p});
+    case "par-add": {
+      if (!$("gpPar").value) return toast(L("Pick a parent"), true);
+      if (await goalAct({action: "edge_add", child: nid, parent: $("gpPar").value, weight: weightOf($("gpParW"))})) $("gpParW").value = "";
+      return;
+    }
+    case "kid-add": {
+      if (!$("gpKid").value) return toast(L("Pick a node"), true);
+      return goalAct({action: "edge_add", child: $("gpKid").value, parent: nid});
+    }
+    case "kid-new": {
+      const title = $("gpKidT").value.trim();
+      if (!title) return $("gpKidT").focus();
+      if (await goalAct({action: "node_add", title, kind: $("gpKidK").value, side: $("gpKidS") ? $("gpKidS").value : gN(nid).side, parent: nid})) $("gpKidT").value = "";
+      return;
+    }
+    case "new-save": {
+      const title = $("gnTitle").value.trim();
+      if (!title) return $("gnTitle").focus();
+      const r = await goalAct({action: "node_add", title, side: $("gnSide").value, kind: $("gnKind").value, parent: $("gnPar").value || null,
+                               weight: weightOf($("gnW")), description: $("gnDesc").value, criteria: $("gnCrit").value.split("\n")});
+      if (r) selectGoal(r.id);
+      return;
+    }
+  }
+}
+function goalClick(e) {
+  const s = e.target.closest("a[data-s]");
+  if (s) return openFromGoal(s.dataset.s);
+  const go = e.target.closest("a[data-go]");
+  if (go) return selectGoal(go.dataset.go);
+  const b = e.target.closest("button[data-a]");
+  if (b) goalButton(b).catch(err => toast(err.message, true));
+}
+function goalChange(e) {
+  const t = e.target;
+  try {
+    if (t.matches("input.gw[data-c]")) goalAct({action: "edge_weight", child: t.dataset.c, parent: t.dataset.p, weight: weightOf(t)});
+    else if (t.matches("input[data-ci]")) goalAct({action: "criterion", node_id: G.sel, index: +t.dataset.ci, done: t.checked});
+  } catch (err) { toast(err.message, true); renderGoals(); }
+}
+$("goals").onclick = goalClick; $("gpbody").onclick = goalClick;
+$("goals").onchange = goalChange; $("gpbody").onchange = goalChange;
+$("gpbody").onkeydown = e => {  // Enter in a one-line field presses the button next to it
+  if (e.key === "Enter" && e.target.matches("a[tabindex][data-s], a[tabindex][data-go]")) { e.preventDefault(); return e.target.click(); }  // feed links
+  if (e.key !== "Enter" || e.target.tagName !== "INPUT" || e.target.type === "checkbox") return;
+  const b = e.target.closest(".ge") && e.target.closest(".ge").querySelector("button[data-a]");
+  if (b) { e.preventDefault(); b.click(); }
+};
+$("gtree").onclick = e => {
+  const t = e.target.closest("button[data-t]");
+  if (t) {
+    const id = t.dataset.t;
+    G.closed.has(id) ? G.closed.delete(id) : G.closed.add(id); saveGoalsUi(); renderTree();
+    const row = $("gtree").querySelector(`.gn[data-n="${CSS.escape(id)}"]`); if (row) row.focus();
+    return;
+  }
+  const row = e.target.closest(".gn");
+  if (row && !getSelection().toString()) selectGoal(row.dataset.n);
+};
+// Keyboard on the tree: ↑/↓ move, Enter/Space open the panel, ←/→ fold and unfold
+$("gtree").onkeydown = e => {
+  const row = e.target.closest(".gn");
+  if (!row || e.ctrlKey || e.metaKey || e.altKey) return;
+  const id = row.dataset.n, rows = [...$("gtree").querySelectorAll(".gn")], i = rows.indexOf(row);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const nx = rows[i + (e.key === "ArrowDown" ? 1 : -1)]; if (nx) nx.focus(); }
+  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectGoal(id); const r = $("gtree").querySelector(`.gn[data-n="${CSS.escape(id)}"]`); if (r) r.focus(); }
+  else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && row.querySelector("button[data-t]")) {
+    e.preventDefault();
+    if (e.key === "ArrowLeft") G.closed.add(id); else G.closed.delete(id);
+    saveGoalsUi(); renderTree(); const r = $("gtree").querySelector(`.gn[data-n="${CSS.escape(id)}"]`); if (r) r.focus();
+  }
+};
+// The graph: click, Enter or Space on a node opens its panel; Tab walks the nodes row by row
+$("ggraph").onclick = e => {
+  const g = e.target.closest(".ggn");
+  if (g && !getSelection().toString()) { selectGoal(g.dataset.n); focusGraphNode(g.dataset.n); }
+};
+$("ggraph").onkeydown = e => {
+  const g = e.target.closest(".ggn");
+  if (!g || (e.key !== "Enter" && e.key !== " ") || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault(); selectGoal(g.dataset.n); focusGraphNode(g.dataset.n);
+};
+$("gview").onclick = e => { const b = e.target.closest("button[data-v]"); if (b) { G.view = b.dataset.v; saveGoalsUi(); renderGoals(); } };
+$("tabs").onclick = e => { const b = e.target.closest("button[data-tab]"); if (b) setTab(b.dataset.tab); };
+$("gSide").onchange = () => { G.side = $("gSide").value; saveGoalsUi(); renderGoals(); };
+$("gRej").onchange = () => { G.rej = $("gRej").checked; saveGoalsUi(); renderGoals(); };
+$("gNew").onclick = () => { G.sel = null; G.newNode = true; $("gpbody").innerHTML = ""; renderGoals(); };
+$("gpclose").onclick = closeGoal;
+// ---- language: the list, the catalog, and the static markup put into the chosen language
+$("lang").innerHTML = LANGS.map(([code, name]) => `<option value="${code}"${code === LANG ? " selected" : ""}>${name}</option>`).join("");
+// <theme> no DOM: test_page_theme.py runs this block under node.
+// The shown theme: the one the button chose ("light" or "dark"), else the system's.
+function effectiveTheme(stored, systemDark) { return stored === "light" || stored === "dark" ? stored : systemDark ? "dark" : "light"; }
+function nextTheme(stored, systemDark) { return effectiveTheme(stored, systemDark) === "dark" ? "light" : "dark"; }
+// </theme>
+{
+  const dark = window.matchMedia("(prefers-color-scheme: dark)");
+  const stored = () => { try { return localStorage.getItem("sbTheme"); } catch (e) { return null; } };
+  const paint = () => { $("theme").textContent = effectiveTheme(stored(), dark.matches) === "dark" ? "☀" : "☾"; };  // the icon names the theme a click gives
+  $("theme").onclick = () => {
+    const next = nextTheme(stored(), dark.matches);
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("sbTheme", next); } catch (e) {}
+    paint();
+  };
+  dark.addEventListener("change", paint);  // nothing chosen: the system's switch moves the icon too
+  paint();
+}
+$("lang").onchange = () => { try { localStorage.setItem("sbLang", $("lang").value); } catch (e) {} location.reload(); };
+// the chosen language's catalog; English has none, it is the text of the code
+async function loadCatalog() {
+  if (LANG === "en") return;
+  try {
+    const r = await fetch("/api/locale?lang=" + encodeURIComponent(LANG), {headers: {"X-Token": TOKEN}});
+    if (r.ok) { CAT = await r.json(); RULES = new Intl.PluralRules(LANG); }
+  } catch (e) {}  // no catalog: the page stays in English
+}
+// The static markup is English: put its texts and tooltips into the chosen language, once, before any session data is
+// drawn, so nothing of the user's is ever looked up. An element may name its key itself (data-i18n="settled|plural").
+function translateStatic() {
+  if (!CAT) return;
+  const tr = (text, key) => {  // the spaces around a text stay
+    const t = text.trim();
+    return t && (key || Object.hasOwn(CAT, t)) ? text.replace(t, () => L(key || t)) : text;
+  };
+  const walk = el => {
+    if (el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
+    for (const a of ["title", "placeholder", "aria-label"]) {
+      const v = el.getAttribute(a);
+      if (v) el.setAttribute(a, tr(v));
+    }
+    for (const n of el.childNodes) {
+      if (n.nodeType === 1) walk(n);
+      else if (n.nodeType === 3) { const r = tr(n.nodeValue, el.getAttribute("data-i18n")); if (r !== n.nodeValue) n.nodeValue = r; }
+    }
+  };
+  walk(document.body);
+  document.title = tr(document.title);
+}
+
+// the page starts once the catalog is here, so that no text is drawn in English first and then replaced
+loadCatalog().then(() => {
+  translateStatic();
+  $("bColors").innerHTML = dots("bc");
+  setFullIcon();
+  restoreFilters(); S.restored = true;
+  load();
+  // “live now” goes stale in minutes: re-read the list every 30 s while the sessions tab is in front
+  setInterval(() => { if (document.visibilityState === "visible" && !goalsOn() && !$("refresh").disabled) load({timer: true}); }, 30000);
+  let tab = "s";
+  try { tab = localStorage.getItem("sbTab") === "g" ? "g" : "s"; } catch (e) {}
+  setTab(tab);
+  if (tab !== "g") api("/api/goals").then(d => { G.data = d; renderGoals(); }).catch(() => {});  // only the inbox count on the tab
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+session_browser_hidden.json
+session_browser_colors.json
+session_browser.egg-info/
+build/
+dist/
+.serena/
+.claude/
+.venv/
+*.log
+.DS_Store

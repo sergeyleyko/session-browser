@@ -1,0 +1,28 @@
+[project]
+name = "session-browser"
+version = "0.1.0"
+description = "Local web page over all Claude Code, Codex and Antigravity sessions on this machine"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Siarhei Leika" }]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/sergeyleyko/session-browser"
+
+[project.scripts]
+session-browser = "sessionbrowser.server:main"
+claude-sessions = "sessionbrowser.claude_sessions:main"
+goals = "sessionbrowser.goals.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["sessionbrowser", "sessionbrowser.goals"]
+
+[tool.setuptools.package-data]
+sessionbrowser = ["page.html", "favicon.svg", "locales/*.json"]
