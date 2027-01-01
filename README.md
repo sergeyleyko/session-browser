@@ -4,6 +4,14 @@ Local web page over all Claude Code, OpenAI Codex and Antigravity sessions on th
 transcript, details (tokens, context window, copyable values), colours, hide, "show in Desktop". An optional
 goal graph (`goals`) links sessions to bigger goals and shows progress.
 
+![The list of sessions from several apps, with filters and colours](docs/screenshots/sessions.png)
+
+| A session opened next to the list | The goal graph, as a tree |
+| --- | --- |
+| ![A session's conversation in the side panel](docs/screenshots/session.png) | ![Goals with their progress and the time spent on them](docs/screenshots/goals.png) |
+
+The screenshots show made-up data.
+
 - Standard library only, Python 3.10+, no network access except the optional goal classifier (see Privacy).
 - The page listens on `127.0.0.1` only and every `/api` call needs a per-launch token.
 - The page is English by default (it never picks a language from the browser) and has a language list in the header:
